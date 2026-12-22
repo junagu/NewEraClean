@@ -4,6 +4,7 @@
 ; ============================================================================
 
         IF DEBUG_TEXT
+        IF PI_COMPARE
 ; Pi_DrawStatus: "PI OFF / SAME / DIFF n AT i Z a P b / NO ANS".  Call from Development_DrawText (colour already set).
 Pi_DrawStatus:
         LD      HL,4
@@ -57,4 +58,24 @@ Pi_TextState:   DEFB    "OFF",0,0,0,0,0
                 DEFB    "SAME",0,0,0,0
                 DEFB    "DIFF ",0,0,0
                 DEFB    "NO ANS",0,0
+        ELSE
+; Pi_DrawStatus: "PI ON" or "PI OFF n" (n = how far Pi_Init got; 7 = it started, then was dropped)
+Pi_DrawStatus:
+        LD      HL,4
+        LD      C,144
+        CALL    Font_SetPosition
+        LD      HL,Pi_TextOn
+        LD      A,(PI_Active)
+        OR      A
+        JP      NZ,Font_PrintString
+        LD      HL,Pi_TextOff
+        CALL    Font_PrintString
+        LD      A,(PI_Stage)
+        LD      L,A
+        LD      H,0
+        JP      Font_PrintNumber
+
+Pi_TextOn:      DEFB    "PI ON",0
+Pi_TextOff:     DEFB    "PI OFF ",0
+        ENDIF
         ENDIF

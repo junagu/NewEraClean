@@ -180,6 +180,7 @@ PIP_PushSea:
         ret
 
 ; ---------------------------------------------------------------------------
+        IF PI_COMPARE
 ; PIP_Compare: the request is built from the renderer's own variables, which still hold what
 ; Renderer3D_DrawMesh used for the frame just drawn.  PI_CmpState: 1 = same, 2 = differs, 3 = no answer.
 PIP_Compare:
@@ -276,6 +277,7 @@ PIP_Compare:
         ret
 
 ; ---------------------------------------------------------------------------
+        ENDIF
 ; PIP_Rows (stage 2): the request of PIP_Compare, answered with the 26 fine rows, which are copied into
 ; Renderer3D_Mesh_Points (rows 0..25).  Carry set = no usable answer: the caller keeps the Z80's rows.
 ; Called by Pi_Rows from the start of Renderer3D_DrawMesh, where the camera variables are the ones pass 1 uses.

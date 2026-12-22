@@ -31,6 +31,7 @@ DEBUG_STATS             EQU     DEBUG           ; the frame-time readout
 ; of the resident terrain blocks and key D compares its pass 1 with the Z80's (result on the debug text).
         DEFINE  PI_BRIDGE 1                             ; 0 = a build without it (nothing is sent, nothing is included)
         DEFINE  PI_INIT   1                             ; 0 = the bridge is built in but Pi_Init is not called (for tracing a problem)
+        DEFINE  PI_COMPARE 0                            ; 1 = key D compares the Pi's rows (use with PI_STAGE2 0)
         DEFINE  PI_STAGE2 1                             ; 1 = the Pi supplies the 26 fine rows of the mesh (stage 2); 0 = the Z80 does them
 PI_PAGE_A               EQU     42              ; bridge code page, mapped at slot 1 during a call
 PI_PAGE_B               EQU     43              ; the Pi service text, mapped at slot 0 while it is sent
@@ -209,7 +210,9 @@ Development_Frame:
 
         CALL    Stats_FrameMesh
         IF PI_BRIDGE
+        IF PI_COMPARE
         CALL    Pi_FrameCheck                   ; key D: the Pi's rows against Renderer3D_Mesh_Points
+        ENDIF
         ENDIF
         CALL    Development_DrawText
 
@@ -233,7 +236,7 @@ Development_Idle:
         CALL    NZ,Glue_SunUpdate               ; the Sun and the light: once per game minute
         CALL    Glue_UTurnStep                  ; key U: turn through 180 degrees
         CALL    Glue_TextKey                    ; key H: show or hide the text
-        IF PI_BRIDGE && DEBUG_KEYS
+        IF PI_BRIDGE && DEBUG_KEYS && PI_COMPARE
         CALL    Pi_KeyStep                      ; key D: compare with the Pi
         ENDIF
         CALL    Stats_KeyStep                   ; keys Y W E S: clock pause, speed, maxima reset

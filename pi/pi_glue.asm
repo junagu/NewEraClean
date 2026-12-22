@@ -13,6 +13,7 @@
 ; ============================================================================
 
 PI_Active:      DEFB 0                  ; 1 = the Pi mirror is complete and in use
+        IF PI_COMPARE
 PI_CmpReq:      DEFB 0                  ; 1 = compare after the next DrawMesh
 PI_CmpState:    DEFB 0                  ; 0 not done, 1 same, 2 differs, 3 no answer
 PI_CmpBad:      DEFW 0                  ; bytes that differ
@@ -20,6 +21,7 @@ PI_CmpFirst:    DEFW 0                  ; position of the first one (0..1091)
 PI_CmpZ80:      DEFB 0                  ; and the two values
 PI_CmpPi:       DEFB 0
 PI_KeyPrev:     DEFB 0
+        ENDIF
 PI_Stage:       DEFB 0                  ; how far Pi_Init got: 1 entered, 2 page mapped, 3 UART, 4 shell, 5 service up, 6 built, 7 done
 
 ; PI_Far: HL = a routine in the bridge page.  Maps the page into slot 1, calls it, puts the slot back.  A and
@@ -78,7 +80,7 @@ Pi_Hook:
         LD      (PI_Active),A
         RET
 
-        IF DEBUG_KEYS
+        IF DEBUG_KEYS && PI_COMPARE
 ; Key D (half-row $FDFE bit 2), once per press.
 Pi_KeyStep:
         LD      BC,$FDFE
@@ -101,6 +103,7 @@ Pi_KeyStep:
         RET
         ENDIF
 
+        IF PI_COMPARE
 ; Pi_FrameCheck: call right after Renderer3D_DrawMesh (the camera variables still match the frame).
 Pi_FrameCheck:
         LD      A,(PI_CmpReq)
@@ -113,6 +116,7 @@ Pi_FrameCheck:
         RET     Z                               ; no Pi: the state stays "off"
         LD      HL,PIP_Compare
         JP      PI_Far
+        ENDIF
 
 ; Pi_Rows (stage 2): called at the start of Renderer3D_DrawMesh.  Carry clear = the Pi filled rows 0..25 of
 ; Renderer3D_Mesh_Points; carry set = the Z80 does them (no Pi, interrupts off, or no answer).  A Pi that does not

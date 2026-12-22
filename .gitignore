@@ -15,3 +15,4 @@ Terrain/OpenMapLocal/
 *.patch
 __pycache__/
 FILES.txt
+Terrain/data/
