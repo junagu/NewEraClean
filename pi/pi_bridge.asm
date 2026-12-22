@@ -21,6 +21,7 @@
 
 PI_RATE_IDX     EQU 0                   ; 0..5 = 115200 230400 460800 921600 1500000 3000000
 PI_BUILD_POLLS  EQU 240                 ; how long Init waits for the Pi's gcc: polls of 25 frames (2 minutes)
+PI_TRIES        EQU 3                   ; start attempts
 PI_ACK_FRAMES   EQU 25                  ; how long a reply may take before the Pi is given up (0.5 s)
 
 PIB_T_STATS     EQU 4
@@ -39,22 +40,24 @@ PIP_Init:
         ld      a,5
         out     ($FE),a
         call    PIL_Init
+        ld      a,PI_TRIES
+        ld      (PIP_Tries),a
+.try:   call    PIP_Quit                ; an old service would swallow the upload
         ld      a,3
         ld      (PI_Stage),a
         ld      a,6
         out     ($FE),a
         call    PIL_ShellSetup
-        jr      nc,.shell
-        xor     a
-        out     ($FE),a
-        scf
-        ret
-.shell: ld      a,4
+        jr      c,.again
+        ld      a,4
         ld      (PI_Stage),a
         ld      a,7
         out     ($FE),a
         call    PIB_Start
         jr      nc,.up
+.again: ld      hl,PIP_Tries
+        dec     (hl)
+        jr      nz,.try
         xor     a
         out     ($FE),a
         scf
@@ -104,6 +107,25 @@ PIP_Init:
         ld      a,7
         ld      (PI_Stage),a
         ret                             ; carry clear
+
+; ---------------------------------------------------------------------------
+; Stop a service left running.  A shell with no service gets junk, then ctrl-E ctrl-U (clear line), LF.
+PIP_Quit:
+        ld      hl,PIP_QuitBytes
+        ld      b,10
+.q:     ld      a,(hl)
+        inc     hl
+        push    hl
+        push    bc
+        call    PIL_Put
+        pop     bc
+        pop     hl
+        djnz    .q
+        ld      hl,PIL_SETTLE_FRAMES
+        jp      PIL_Quiet
+
+PIP_QuitBytes:  DB $A5,$02,$00,$00,$00,$02,$08,$05,$15,$0A
+PIP_Tries:      DB 0
 
 ; ---------------------------------------------------------------------------
 PIP_Sync:                               ; take the reply that is still to come, if any.  Carry = failed
