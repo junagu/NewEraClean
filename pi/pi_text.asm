@@ -64,10 +64,16 @@ Pi_DrawStatus:
         LD      HL,4
         LD      C,144
         CALL    Font_SetPosition
-        LD      HL,Pi_TextOn
         LD      A,(PI_Active)
         OR      A
+        JR      Z,Pi_DrawOff
+        LD      HL,Pi_TextRows
+        LD      A,(Renderer3D_Mesh_PiRows)      ; 1 = the Pi supplied the fine rows of this frame
+        OR      A
         JP      NZ,Font_PrintString
+        LD      HL,Pi_TextCpu
+        JP      Font_PrintString
+Pi_DrawOff:
         LD      HL,Pi_TextOff
         CALL    Font_PrintString
         LD      A,(PI_Stage)
@@ -75,7 +81,8 @@ Pi_DrawStatus:
         LD      H,0
         JP      Font_PrintNumber
 
-Pi_TextOn:      DEFB    "PI ON",0
+Pi_TextRows:    DEFB    "PI ROWS",0
+Pi_TextCpu:     DEFB    "PI Z80",0
 Pi_TextOff:     DEFB    "PI OFF ",0
         ENDIF
         ENDIF
