@@ -1,0 +1,17 @@
+# world data and its sources
+Terrain/world.bin
+Terrain/w[0-9][0-9][0-9].bin
+Terrain/bd800.bin
+Terrain/split/
+Terrain/GeographyOS_source/
+Terrain/OpenRivers/
+Terrain/OpenMapLocal/
+
+# build output and leftovers
+*.nex
+*.lst
+*.sld
+*.bak
+*.patch
+__pycache__/
+FILES.txt

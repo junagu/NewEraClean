@@ -1,0 +1,1180 @@
+; ============================================================
+; ZX Spectrum Next — development entry point
+;
+; Tile: Terrain/SD97.t50 (200 x 200 samples, heights in dm).
+; Set TERRAIN_FILE_SIZE and Terrain_Filename in terrain_loader.asm
+; to change tile.
+; NU00 reference heights: (0,0)=1989  (100,100)=2829  (199,199)=1049
+;
+; Controls: Q forward, A back, Z strafe left, X strafe right,
+; O turn left, P turn right (one sample or TURN_STEP angle units
+; per redraw; the camera stays inside the tile, X and Y 0..199),
+; R raise and F lower the eye height, keys 1..5 set the speed
+; (1 fastest, 4 the default, 5 slowest), L steps the lighting phase
+; (Dawn, Day, Dusk, Night), T / G load the next / previous tile in
+; Terrain/terrain_tiles.asm (a few seconds; the border shows loading).
+;
+; Memory: code and data live in MMU slots 4 and 5 ($8000-$BFFF).
+; Slot 6 ($C000-$DFFF) is the terrain loader's data window
+; (TERRAIN_WINDOW) and is remapped during every terrain access, so
+; NOTHING may be placed at or above it. The ASSERT at the end of this
+; file enforces it.
+; ============================================================
+
+; Debug switches (see patch_debug.py): set DEBUG to 0 for a build without the debug keys, text and readout.
+DEBUG                   EQU     1
+DEBUG_KEYS              EQU     DEBUG           ; L, M, J, K, S
+DEBUG_TEXT              EQU     DEBUG           ; every text line except the compass
+DEBUG_STATS             EQU     DEBUG           ; the frame-time readout
+
+; The Raspberry Pi bridge (pi_glue.asm, pi_page.asm, pi_bridge.asm, pilink.asm).  Stage 1: the Pi keeps a copy
+; of the resident terrain blocks and key D compares its pass 1 with the Z80's (result on the debug text).
+        DEFINE  PI_BRIDGE 1                             ; 0 = a build without it (nothing is sent, nothing is included)
+        DEFINE  PI_INIT   1                             ; 0 = the bridge is built in but Pi_Init is not called (for tracing a problem)
+        DEFINE  PI_STAGE2 1                             ; 1 = the Pi supplies the 26 fine rows of the mesh (stage 2); 0 = the Z80 does them
+PI_PAGE_A               EQU     42              ; bridge code page, mapped at slot 1 during a call
+PI_PAGE_B               EQU     43              ; the Pi service text, mapped at slot 0 while it is sent
+
+        DEVICE ZXSPECTRUMNEXT
+        ORG     $8000
+;       NEXTREG $07,3
+
+Development_Start:
+        JP      Development_Main
+
+; ------------------------------------------------------------
+; Module includes
+; ------------------------------------------------------------
+
+        INCLUDE "system/memory_manager.asm"
+        INCLUDE "Terrain/terrain_world.asm"
+        INCLUDE "Terrain/terrain_places.asm"
+
+        INCLUDE "Graphics/TerrainRendering/renderer.asm"   ; Layer 2 setup / clear / flip, then the wireframe renderer
+        INCLUDE "Graphics/Palette/palette.asm"             ; palette code, palette_data.asm (included inside), lighting code
+        INCLUDE "Graphics/TerrainRendering/renderer_sky.asm"
+        INCLUDE "Graphics/Fonts/fonts.asm"
+        IF FONT_USE_DOCKINGBAY
+        INCLUDE "Graphics/Fonts/font_dockingbay.asm"
+        ENDIF
+        IF FONT_USE_SPACEHIGHWAY
+        INCLUDE "Graphics/Fonts/font_spacehighway.asm"
+        ENDIF
+        IF PI_BRIDGE && DEBUG_TEXT
+        INCLUDE "pi/pi_text.asm"                          ; Pi_DrawStatus: the Pi comparison result line (about 75 bytes)
+        ENDIF
+
+; ------------------------------------------------------------
+; Shared storage: the loader's row buffers are only used while the
+; tile loads, before the first frame, so they live in the mesh buffers
+; (Renderer3D_Mesh_Points, then Renderer3D_Mesh_Top, which follows it).
+; ------------------------------------------------------------
+
+Terrain_EncodedRowBuffer EQU Renderer3D_Mesh_Points
+Terrain_UnpackBuffer     EQU Renderer3D_Mesh_Points + TERRAIN_ENCODED_BUFFER_SIZE
+
+        ASSERT Renderer3D_Mesh_Top == Renderer3D_Mesh_Points + MESH_COLUMNS * 2 * MESH_ROWS_ALL, "Mesh_Top must follow Mesh_Points"
+        ASSERT MESH_COLUMNS * 2 * MESH_ROWS_ALL + 64 >= TERRAIN_ENCODED_BUFFER_SIZE + TERRAIN_UNPACK_BUFFER_SIZE, "Mesh buffers too small to hold the loader's row buffers"
+
+
+; ------------------------------------------------------------
+; Main
+; ------------------------------------------------------------
+; Allocation failure injection disabled in development build
+Terrain_TestAllocFailAfter:
+        DEFB    0
+
+Development_Main:
+        CALL    MMU_Reset
+        CALL    Irq_Install                     ; our own IM 2 frame interrupt; Irq_Frames counts frames
+
+        CALL    ENG_INIT                        ; astronomy engine: its data page is mapped only during the call
+        OR      A
+        JP      NZ,Development_Engine_Failure
+        CALL    MMU_GetDepth                    ; the engine must leave no mapping on the restore stack
+        OR      A
+        JP      NZ,Development_Engine_Failure
+
+
+        LD      HL,Development_T0               ; start at the anchor eclipse for now
+        CALL    Clock_SetTime
+
+        IF PI_BRIDGE && PI_INIT
+        CALL    Pi_Init                         ; the Pi mirrors every block the loader reads; no Pi = Z80 only
+        ENDIF
+        CALL    Terrain_LoadTile
+        OR      A
+        JP      NZ,Development_Terrain_Failure
+
+; ------------------------------------------------------------
+; Verify terrain height access
+; ------------------------------------------------------------
+
+Development_Terrain_Ready:
+
+        LD      B,0
+        LD      C,0
+        CALL    Terrain_GetHeight
+        JP      C,Development_Terrain_Failure
+        LD      (Development_Height_00),HL
+
+        LD      B,199
+        LD      C,0
+        CALL    Terrain_GetHeight
+        JP      C,Development_Terrain_Failure
+        LD      (Development_Height_199_00),HL
+
+        LD      B,0
+        LD      C,199
+        CALL    Terrain_GetHeight
+        JP      C,Development_Terrain_Failure
+        LD      (Development_Height_00_199),HL
+
+        LD      B,199
+        LD      C,199
+        CALL    Terrain_GetHeight
+        JP      C,Development_Terrain_Failure
+        LD      (Development_Height_199_199),HL
+
+        LD      B,100
+        LD      C,100
+        CALL    Terrain_GetHeight
+        JP      C,Development_Terrain_Failure
+        LD      (Development_Height_100_100),HL
+
+
+        CALL    Renderer_Init
+        OR      A
+        JP      NZ,Development_Terrain_Failure
+
+        ; Palettes: the sky bands ($F0-$F9) and the terrain height ramp
+        ; for the starting lighting phase (Day).
+        CALL    Lighting_Init
+
+        ; Start from a blank screen: clear the back buffer and show it.
+        CALL    Renderer_Clear
+        CALL    Renderer_Flip
+
+        ; Text: font 0 in white ($FF in the default Layer 2 palette).
+        XOR     A
+        CALL    Font_Select
+        OR      A
+        JP      NZ,Development_Terrain_Failure
+        LD      A,DEVELOPMENT_TEXT_COLOUR
+        CALL    Font_SetColour
+
+        ; The distant backdrop window around the starting position.
+        LD      A,(Renderer3D_Camera_X)
+        LD      B,A
+        LD      A,(Renderer3D_Camera_Y)
+        LD      C,A
+        CALL    Terrain_BackdropUpdate          ; A = 1: no backdrop file (not fatal)
+
+        LD      HL,Development_Rate             ; one game minute per 125 frames
+        CALL    Clock_SetRate
+        CALL    Development_ReadFrames
+        LD      (Development_LastFrames),DE     ; time spent loading does not count
+        CALL    Stats_Init
+        LD      HL,(T_STATE)
+        LD      (Development_LastMinute),HL
+        CALL    Glue_SunUpdate                  ; first Sun and palette before the first frame
+
+Development_Frame:
+
+        CALL    Stats_FrameStart
+        CALL    Glue_LineUpdate                 ; wireframe line colour: light, Moon, glare
+
+        ; Camera elevation for the current position. Also kept
+        ; for inspection in DeZog.
+        CALL    Renderer3D_UpdateCameraHeight
+        OR      A
+        JP      NZ,Development_Terrain_Failure
+
+        LD      HL,(Renderer3D_Camera_Height)
+        LD      (Renderer3D_Test_CameraHeight),HL
+
+        ; No Renderer_Clear here: the sky (rows 0..139), the mesh and the
+        ; haze (rows 133..255 of every column) write every pixel of the back
+        ; buffer each frame, so a clear would only repeat that work.
+        CALL    Renderer3D_DrawSky
+        OR      A
+        JP      NZ,Development_Terrain_Failure
+        CALL    Glue_DrawSky                    ; the Sun disc, before the mesh covers the horizon
+        CALL    Stats_FrameSky
+
+
+        CALL    Renderer3D_DrawMesh
+        OR      A
+        JP      NZ,Development_Terrain_Failure
+
+        CALL    Stats_FrameMesh
+        IF PI_BRIDGE
+        CALL    Pi_FrameCheck                   ; key D: the Pi's rows against Renderer3D_Mesh_Points
+        ENDIF
+        CALL    Development_DrawText
+
+        ; The frame was drawn into the back buffer: show it.
+        CALL    Renderer_Flip
+        CALL    Stats_FrameEnd
+
+
+        MeshBorder MESH_MARK_IDLE
+
+Development_Idle:
+        HALT
+        CALL    Stats_IdleStart                 ; work per idle pass (the wait is not counted)
+        CALL    Glue_Twinkle                    ; star shimmer (palette only)
+        CALL    Glue_StarStep                   ; the star update job, a few dozen stars per pass
+        CALL    Development_ClockStep           ; A = 1 when the game minute changed
+        LD      (Development_Redraw),A
+        CALL    Glue_SleepStep                  ; keys C V B N: jump the clock forward
+        LD      A,(Development_Redraw)
+        OR      A
+        CALL    NZ,Glue_SunUpdate               ; the Sun and the light: once per game minute
+        CALL    Glue_UTurnStep                  ; key U: turn through 180 degrees
+        CALL    Glue_TextKey                    ; key H: show or hide the text
+        IF PI_BRIDGE && DEBUG_KEYS
+        CALL    Pi_KeyStep                      ; key D: compare with the Pi
+        ENDIF
+        CALL    Stats_KeyStep                   ; keys Y W E S: clock pause, speed, maxima reset
+        LD      A,(Renderer3D_Camera_X)
+        LD      B,A
+        LD      A,(Renderer3D_Camera_Y)
+        LD      C,A
+        CALL    Terrain_Prefetch                ; read a block ahead of the camera
+        CALL    Development_MoveCamera
+        CALL    Stats_IdleEnd                   ; keeps every register, A = moved
+        LD      B,A
+        LD      A,(Development_Redraw)
+        OR      B
+        JR      Z,Development_Idle
+        JR      Development_Frame
+
+; ------------------------------------------------------------
+; Development_DrawText
+;
+; Draws the text overlay into the back buffer (after the terrain,
+; before the flip): the ground height at the player in metres,
+; Renderer3D_Camera_Height minus Renderer3D_EyeHeight (decimetres).
+; ------------------------------------------------------------
+
+DEVELOPMENT_TEXT_COLOUR EQU $FF
+COMPASS_NORTH_COLOUR    EQU $E0                 ; red in the default palette
+
+Development_DrawText:
+
+        LD      A,(Glue_TextOff)
+        OR      A
+        RET     NZ                              ; key H: text hidden
+
+        CALL    Development_DrawCompass
+        IF DEBUG_TEXT
+        CALL    Development_DrawSun
+        CALL    Development_DrawClock
+        CALL    Development_DrawMoon
+        CALL    Stats_Draw                      ; clock rate and frame times
+
+        LD      A,DEVELOPMENT_TEXT_COLOUR
+        CALL    Font_SetColour
+
+        LD      HL,4
+        LD      C,24
+        CALL    Font_SetPosition
+
+        LD      HL,Development_Text_Height
+        CALL    Font_PrintString
+
+        LD      HL,(Renderer3D_Camera_Height)
+        LD      DE,(Renderer3D_EyeHeight)
+        OR      A
+        SBC     HL,DE
+        CALL    Font_PrintTenths
+
+        LD      HL,Development_Text_Metres
+        CALL    Font_PrintString
+
+        ; Second line: the lighting phase name (6 bytes per name).
+        LD      HL,4
+        LD      C,34
+        CALL    Font_SetPosition
+        LD      HL,Development_Text_Light
+        CALL    Font_PrintString
+        LD      A,(Lighting_Phase)
+        LD      E,A
+        ADD     A,A
+        ADD     A,E
+        ADD     A,A                             ; phase * 6
+        LD      E,A
+        LD      D,0
+        LD      HL,Development_Text_Phases
+        ADD     HL,DE
+        CALL    Font_PrintString
+
+        ; Third line: the loaded tile.
+        LD      HL,4
+        LD      C,44
+        CALL    Font_SetPosition
+        LD      HL,Development_Text_Tile
+        CALL    Font_PrintString
+        LD      A,(Renderer3D_Camera_X)
+        LD      B,A
+        LD      A,(Renderer3D_Camera_Y)
+        LD      C,A
+        CALL    Terrain_GridRef                 ; HL = "SD 960 788"
+        CALL    Font_PrintString
+
+        ; Fourth line: the place last jumped to with T / G.
+        LD      HL,4
+        LD      C,54
+        CALL    Font_SetPosition
+        LD      HL,Development_Text_Place
+        CALL    Font_PrintString
+        LD      A,(Development_TileIndex)
+        CALL    Development_TilePtr             ; the name is the start of the entry
+        CALL    Font_PrintString
+
+        IF PI_BRIDGE
+        CALL    Pi_DrawStatus                   ; the Pi comparison result (row 144)
+        ENDIF
+
+        ; Fifth line (stage 2 check): the distant backdrop height under the camera, m.
+        LD      HL,4
+        LD      C,64
+        CALL    Font_SetPosition
+        LD      HL,Development_Text_Back
+        CALL    Font_PrintString
+        LD      A,(Renderer3D_Camera_XFrac)
+        LD      D,A
+        LD      A,(Renderer3D_Camera_YFrac)
+        LD      E,A
+        LD      A,(Renderer3D_Camera_X)
+        LD      B,A
+        LD      A,(Renderer3D_Camera_Y)
+        LD      C,A
+        CALL    Terrain_BackdropLocate          ; B, C = local post, D, E = fractions
+        OR      A
+        JR      NZ,Development_DrawText_NoBack
+        CALL    Terrain_BackdropInterp          ; HL = height in dm
+        OR      A
+        JR      NZ,Development_DrawText_NoBack
+        CALL    Font_PrintTenths
+        LD      HL,Development_Text_Metres
+        JP      Font_PrintString
+Development_DrawText_NoBack:
+        LD      HL,Development_Text_None
+        JP      Font_PrintString
+        ELSE
+        RET
+        ENDIF
+
+; ------------------------------------------------------------
+; Development_DrawCompass
+;
+; A compass tape along the top of the screen: each of the eight
+; points (N, NE, E ... NW) is drawn at the screen X where that
+; direction actually appears, using the renderer's projection
+; (X = 160 + 64 x tan(angle from the view centre); 64 = 16 x
+; 2^MESH_COLUMN_SHIFT), so a letter sits over its direction in the
+; landscape. N is red. Below the centre is the heading in degrees
+; (0..359, 0 = north, clockwise).
+; ------------------------------------------------------------
+
+        ASSERT MESH_COLUMN_SHIFT == 2 && MESH_COLUMN_SPACING == 16, "Development_Compass_Offsets assumes MESH_COLUMN_SHIFT 2 and 16 pixel columns"
+
+Development_DrawCompass:
+
+        XOR     A
+        LD      (Development_Compass_Index),A
+
+Development_Compass_Label:
+
+        ; dx = the point's bearing (index x 32) minus the camera angle,
+        ; as a signed 8-bit number of angle units.
+        LD      A,(Development_Compass_Index)
+        ADD     A,A
+        ADD     A,A
+        ADD     A,A
+        ADD     A,A
+        ADD     A,A                             ; index x 32
+        LD      B,A
+        LD      A,(Renderer3D_Camera_Angle)
+        LD      C,A
+        LD      A,B
+        SUB     C
+        LD      C,A                             ; C = dx (sign in bit 7)
+        BIT     7,A
+        JR      Z,Development_Compass_Abs
+        NEG
+Development_Compass_Abs:
+        CP      49
+        JP      NC,Development_Compass_Next     ; outside the view
+
+        LD      E,A
+        LD      D,0
+        LD      HL,Development_Compass_Offsets
+        ADD     HL,DE
+        LD      L,(HL)
+        LD      H,0                             ; HL = distance from the centre
+        BIT     7,C
+        JR      NZ,Development_Compass_Left
+        LD      DE,160
+        ADD     HL,DE                           ; centre + distance
+        JR      Development_Compass_HaveX
+Development_Compass_Left:
+        EX      DE,HL                           ; DE = distance
+        LD      HL,160
+        OR      A
+        SBC     HL,DE                           ; centre - distance
+Development_Compass_HaveX:
+        ; HL = centre X of the label. X = centre - half the label width
+        ; (4 for N E S W, 8 for NE etc.); a label that ends up off the screen
+        ; is dropped by the font module.
+        LD      A,(Development_Compass_Index)
+        AND     1
+        ADD     A,A
+        ADD     A,A
+        ADD     A,4
+        LD      E,A
+        LD      D,0
+        OR      A
+        SBC     HL,DE
+        LD      C,4
+        CALL    Font_SetPosition
+
+        LD      A,(Development_Compass_Index)
+        OR      A
+        LD      A,DEVELOPMENT_TEXT_COLOUR
+        JR      NZ,Development_Compass_Colour
+        LD      A,COMPASS_NORTH_COLOUR
+Development_Compass_Colour:
+        CALL    Font_SetColour
+
+        LD      A,(Development_Compass_Index)
+        LD      E,A
+        ADD     A,A
+        ADD     A,E                             ; index x 3
+        LD      E,A
+        LD      D,0
+        LD      HL,Development_Compass_Names
+        ADD     HL,DE
+        CALL    Font_PrintString
+
+Development_Compass_Next:
+
+        LD      A,(Development_Compass_Index)
+        INC     A
+        LD      (Development_Compass_Index),A
+        CP      8
+        JP      NZ,Development_Compass_Label
+
+        ; Heading in degrees = angle x 45 / 32, centred under the tape.
+        LD      A,DEVELOPMENT_TEXT_COLOUR
+        CALL    Font_SetColour
+        LD      A,(Renderer3D_Camera_Angle)
+        LD      L,A
+        LD      H,0
+        LD      D,H
+        LD      E,L                             ; DE = angle
+        ADD     HL,HL
+        ADD     HL,HL
+        ADD     HL,HL                           ; 8 x angle
+        ADD     HL,DE                           ; 9 x angle
+        LD      D,H
+        LD      E,L
+        ADD     HL,HL
+        ADD     HL,HL                           ; 36 x angle
+        ADD     HL,DE                           ; 45 x angle
+        SRL     H
+        RR      L
+        SRL     H
+        RR      L
+        SRL     H
+        RR      L
+        SRL     H
+        RR      L
+        SRL     H
+        RR      L                               ; HL = degrees
+
+        LD      A,H
+        OR      A
+        JR      NZ,Development_Compass_Three
+        LD      A,L
+        CP      100
+        JR      NC,Development_Compass_Three
+        CP      10
+        JR      NC,Development_Compass_Two
+        LD      A,156                           ; one digit: 160 - 4
+        JR      Development_Compass_Degrees
+Development_Compass_Two:
+        LD      A,152
+        JR      Development_Compass_Degrees
+Development_Compass_Three:
+        LD      A,148
+Development_Compass_Degrees:
+        PUSH    HL                              ; the degrees
+        LD      L,A
+        LD      H,0
+        LD      C,13
+        CALL    Font_SetPosition
+        POP     HL
+        JP      Font_PrintNumber
+
+; Offset from the view centre, in pixels, of a direction 0..48 angle
+; units away: 64 x tan(units x 360 / 256 degrees). (Beyond 48 units, 68
+; degrees, a direction is outside the 320 pixel view.)
+Development_Compass_Offsets:
+        DEFB    0,2,3,5,6,8,9,11,13
+        DEFB    14,16,18,19,21,23,25,27,28
+        DEFB    30,32,34,36,38,41,43,45,47
+        DEFB    50,53,55,58,61,64,67,71,74
+        DEFB    78,82,86,91,96,101,107,113,120
+        DEFB    127,135,144,155
+
+; Names of the eight points, 3 bytes each, in bearing order (N = 0).
+Development_Compass_Names:
+        DEFB    "N",0,0
+        DEFB    "NE",0
+        DEFB    "E",0,0
+        DEFB    "SE",0
+        DEFB    "S",0,0
+        DEFB    "SW",0
+        DEFB    "W",0,0
+        DEFB    "NW",0
+
+Development_Compass_Index:
+        DEFB    0
+
+        IF DEBUG_TEXT
+Development_Text_Height:
+        DEFB    "Height ",0
+Development_Text_Metres:
+        DEFB    " m",0
+Development_Text_Tile:
+        DEFB    "Grid ",0
+Development_Text_Place:
+        DEFB    "Jump ",0
+Development_Text_Back:
+        DEFB    "Back ",0
+Development_Text_None:
+        DEFB    "--",0
+Development_Text_Light:
+        DEFB    "Light ",0
+Development_Text_Phases:
+        DEFB    "Dawn ",0
+        DEFB    "Day  ",0
+        DEFB    "Dusk ",0
+        DEFB    "Night",0
+        ENDIF
+
+Development_Terrain_Failure:
+        LD      A,2
+        OUT     ($FE),A
+
+Development_Failed:
+        HALT
+        JR      Development_Failed
+
+Development_Engine_Failure:
+        LD      A,3                             ; magenta border = the engine did not start
+        OUT     ($FE),A
+        JR      Development_Failed
+
+
+; ------------------------------------------------------------
+; Development_MoveCamera
+;
+; Reads the keyboard. Movement is relative to the camera angle
+; (sin and cos are Q6, 64 = 1.0, so a step is one sample):
+;   Q = forward (sin, cos)       A = back   (-sin, -cos)
+;   Z = strafe left (-cos, sin)  X = strafe right (cos, -sin)
+;   O = turn left  (angle - TURN_STEP)
+;   P = turn right (angle + TURN_STEP)
+;   R = eye height up, F = eye height down (EYE_STEP dm per redraw,
+;       limited to EYE_MIN..EYE_MAX)
+;   1..5 = speed: movement per redraw is 1 / 2^(key - 1) sample
+; A move that would leave the tile (X or Y outside 0..199) is
+; ignored on that axis, so the camera slides along the edge.
+;
+; Output:
+;   A = 1 camera moved or turned
+;   A = 0 nothing changed
+;
+; Uses AF, BC, DE, HL, IX. Keys read as 0 when pressed.
+; ------------------------------------------------------------
+
+TURN_STEP               EQU 16           ; angle units per redraw (256 = full turn)
+
+; Distance per redraw is 1 sample / 2^shift: 3 = 1/8 sample (about 6 m
+; at 50 m spacing). 0 = a full sample. CAMERA_SPEED_SHIFT is the shift at
+; start-up; keys 1..5 change it while running (Development_SpeedShift).
+CAMERA_SPEED_SHIFT      EQU 3
+
+; Eye height keys (decimetres): step per redraw and the limits.
+EYE_STEP                EQU 5
+EYE_MIN                 EQU 10
+EYE_MAX                 EQU 2000
+
+        ASSERT CAMERA_SPEED_SHIFT >= 0 && CAMERA_SPEED_SHIFT <= 7, "CAMERA_SPEED_SHIFT must be 0..7"
+
+Development_MoveCamera:
+
+        XOR     A
+        LD      (Development_Moved),A
+
+        LD      A,(Renderer3D_Camera_Angle)
+        CALL    Renderer3D_Cos
+        LD      (Development_Cos),A
+
+        LD      A,(Renderer3D_Camera_Angle)
+        CALL    Renderer3D_Sin
+        LD      (Development_Sin),A
+
+        ; Q (half-row $FBFE, bit 0): forward
+        LD      BC,$FBFE
+        IN      A,(C)
+        BIT     0,A
+        JR      NZ,Development_Move_NoQ
+
+        LD      A,(Development_Sin)
+        LD      B,A
+        LD      A,(Development_Cos)
+        LD      C,A
+        CALL    Development_StepCamera
+
+Development_Move_NoQ:
+
+        ; A (half-row $FDFE, bit 0): back
+        LD      BC,$FDFE
+        IN      A,(C)
+        BIT     0,A
+        JR      NZ,Development_Move_NoA
+
+        LD      A,(Development_Sin)
+        NEG
+        LD      B,A
+        LD      A,(Development_Cos)
+        NEG
+        LD      C,A
+        CALL    Development_StepCamera
+
+Development_Move_NoA:
+
+        ; Z (half-row $FEFE, bit 1): strafe left
+        LD      BC,$FEFE
+        IN      A,(C)
+        BIT     1,A
+        JR      NZ,Development_Move_NoZ
+
+        LD      A,(Development_Cos)
+        NEG
+        LD      B,A
+        LD      A,(Development_Sin)
+        LD      C,A
+        CALL    Development_StepCamera
+
+Development_Move_NoZ:
+
+        ; X (half-row $FEFE, bit 2): strafe right
+        LD      BC,$FEFE
+        IN      A,(C)
+        BIT     2,A
+        JR      NZ,Development_Move_NoX
+
+        LD      A,(Development_Cos)
+        LD      B,A
+        LD      A,(Development_Sin)
+        NEG
+        LD      C,A
+        CALL    Development_StepCamera
+
+Development_Move_NoX:
+
+        ; O and P share half-row $DFFE: O = bit 1, P = bit 0
+        LD      BC,$DFFE
+        IN      A,(C)
+        LD      D,A
+
+        BIT     1,D
+        JR      NZ,Development_Move_NoO
+
+        LD      A,(Renderer3D_Camera_Angle)
+        SUB     TURN_STEP
+        LD      (Renderer3D_Camera_Angle),A
+        LD      A,1
+        LD      (Development_Moved),A
+
+Development_Move_NoO:
+
+        BIT     0,D
+        JR      NZ,Development_Move_NoP
+
+        LD      A,(Renderer3D_Camera_Angle)
+        ADD     A,TURN_STEP
+        LD      (Renderer3D_Camera_Angle),A
+        LD      A,1
+        LD      (Development_Moved),A
+
+Development_Move_NoP:
+
+        ; R (half-row $FBFE, bit 3): eye height up
+        LD      BC,$FBFE
+        IN      A,(C)
+        BIT     3,A
+        JR      NZ,Development_Move_NoR
+
+        LD      HL,(Renderer3D_EyeHeight)
+        LD      DE,EYE_STEP
+        ADD     HL,DE
+        LD      DE,EYE_MAX + 1
+        PUSH    HL
+        OR      A
+        SBC     HL,DE
+        POP     HL                              ; flags survive: carry = within limit
+        JR      NC,Development_Move_NoR
+        LD      (Renderer3D_EyeHeight),HL
+        LD      A,1
+        LD      (Development_Moved),A
+
+Development_Move_NoR:
+
+        ; F (half-row $FDFE, bit 3): eye height down
+        LD      BC,$FDFE
+        IN      A,(C)
+        BIT     3,A
+        JR      NZ,Development_Move_NoF
+
+        LD      HL,(Renderer3D_EyeHeight)
+        LD      DE,EYE_STEP
+        OR      A
+        SBC     HL,DE
+        LD      DE,EYE_MIN
+        PUSH    HL
+        OR      A
+        SBC     HL,DE
+        POP     HL                              ; carry = below the limit
+        JR      C,Development_Move_NoF
+        LD      (Renderer3D_EyeHeight),HL
+        LD      A,1
+        LD      (Development_Moved),A
+
+Development_Move_NoF:
+
+        ; Keys 1..5 (half-row $F7FE, bits 0..4): speed shift 0..4.
+        ; Selecting rather than stepping, so holding a key is harmless.
+        LD      BC,$F7FE
+        IN      A,(C)
+        LD      B,0                             ; B = candidate shift
+        LD      D,5
+
+Development_Move_SpeedLoop:
+
+        RRA
+        JR      NC,Development_Move_SpeedFound  ; bit was 0: pressed
+        INC     B
+        DEC     D
+        JR      NZ,Development_Move_SpeedLoop
+        JR      Development_Move_SpeedDone
+
+Development_Move_SpeedFound:
+
+        LD      A,B
+        LD      (Development_SpeedShift),A
+
+Development_Move_SpeedDone:
+
+        IF DEBUG_KEYS
+        ; L (half-row $BFFE, bit 1): next lighting phase, once per press.
+        ; The palettes change at once; the redraw updates the text.
+        LD      BC,$BFFE
+        IN      A,(C)
+        BIT     1,A
+        JR      NZ,Development_Move_LUp
+
+        LD      A,(Development_LDown)
+        OR      A
+        JR      NZ,Development_Move_LDone       ; still held from last time
+        INC     A
+        LD      (Development_LDown),A
+        LD      A,(Lighting_Phase)
+        INC     A
+        AND     LIGHTING_PHASE_COUNT - 1
+        CALL    Lighting_SetPhase
+        LD      A,1
+        LD      (Development_Moved),A           ; redraw so the text shows the phase
+        JR      Development_Move_LDone
+
+Development_Move_LUp:
+
+        XOR     A
+        LD      (Development_LDown),A
+
+Development_Move_LDone:
+        ENDIF
+
+        ; T (half-row $FBFE, bit 4): next tile, once per press.
+        LD      BC,$FBFE
+        IN      A,(C)
+        BIT     4,A
+        JR      NZ,Development_Move_TUp
+
+        LD      A,(Development_TDown)
+        OR      A
+        JR      NZ,Development_Move_TDone       ; still held from last time
+        INC     A
+        LD      (Development_TDown),A
+        LD      A,(Development_TileIndex)
+        INC     A
+        CP      TERRAIN_TILE_COUNT
+        JR      NZ,Development_Move_TGo
+        XOR     A                               ; after the last comes the first
+Development_Move_TGo:
+        CALL    Development_ChangeTile
+        JR      Development_Move_TDone
+
+Development_Move_TUp:
+
+        XOR     A
+        LD      (Development_TDown),A
+
+Development_Move_TDone:
+
+        ; G (half-row $FDFE, bit 4): previous tile, once per press.
+        LD      BC,$FDFE
+        IN      A,(C)
+        BIT     4,A
+        JR      NZ,Development_Move_GUp
+
+        LD      A,(Development_GDown)
+        OR      A
+        JR      NZ,Development_Move_GDone
+        INC     A
+        LD      (Development_GDown),A
+        LD      A,(Development_TileIndex)
+        OR      A
+        JR      NZ,Development_Move_GDec
+        LD      A,TERRAIN_TILE_COUNT            ; before the first comes the last
+Development_Move_GDec:
+        DEC     A
+        CALL    Development_ChangeTile
+        JR      Development_Move_GDone
+
+Development_Move_GUp:
+
+        XOR     A
+        LD      (Development_GDown),A
+
+Development_Move_GDone:
+
+        LD      A,(Development_Moved)
+        RET
+
+
+; ------------------------------------------------------------
+; Development_TilePtr
+; Input:  A = tile index. Output: HL = its four-character name.
+; Clobbers DE.
+; ------------------------------------------------------------
+
+Development_TilePtr:
+
+        LD      L,A
+        LD      H,0
+        ADD     HL,HL
+        ADD     HL,HL
+        ADD     HL,HL                   ; * 8
+        LD      D,H
+        LD      E,L
+        ADD     HL,HL                   ; * 16
+        ADD     HL,DE                   ; * 24 = TERRAIN_PLACE_SIZE
+        LD      DE,Terrain_Places
+        ADD     HL,DE
+        RET
+
+
+; ------------------------------------------------------------
+; Development_ChangeTile
+; Input:  A = index of the tile to load (0..TERRAIN_TILE_COUNT-1)
+; Loads it in place of the current tile (a few seconds; the border
+; shows the stages). On success the frame is redrawn. If the file is
+; missing the old tile stays. Any other failure is fatal.
+; ------------------------------------------------------------
+
+Development_ChangeTile:
+
+        LD      (Development_NewTile),A
+        MeshBorder MESH_MARK_SAMPLE             ; a red square while the place loads
+        LD      A,(Development_NewTile)
+        CALL    Development_TilePtr             ; HL = the place's entry
+        LD      DE,20
+        ADD     HL,DE                           ; skip the name
+        LD      E,(HL)
+        INC     HL
+        LD      D,(HL)
+        INC     HL
+        PUSH    DE                              ; world X
+        LD      E,(HL)
+        INC     HL
+        LD      D,(HL)                          ; DE = world Y
+        POP     HL                              ; HL = world X
+        CALL    Terrain_GotoWorld               ; A, B = camera X, C = camera Y
+        OR      A
+        JR      Z,Development_ChangeTile_Done
+        CP      2
+        JP      NZ,Development_Terrain_Failure  ; the terrain is gone
+        RET                                     ; outside the world file: stay put
+
+Development_ChangeTile_Done:
+
+        LD      A,B
+        LD      (Renderer3D_Camera_X),A
+        LD      A,C
+        LD      (Renderer3D_Camera_Y),A
+        XOR     A
+        LD      (Renderer3D_Camera_XFrac),A
+        LD      (Renderer3D_Camera_YFrac),A
+        LD      A,(Development_NewTile)
+        LD      (Development_TileIndex),A
+
+        LD      A,1
+        LD      (Development_Moved),A           ; redraw the new terrain
+        RET
+
+
+; ------------------------------------------------------------
+; Development_StepCamera
+;
+; Input:  B = signed X step, C = signed Y step (Q6: 64 = 1 sample)
+; Effect: adds the step to the 8.8 camera position, per axis.
+; Sets Development_Moved if either axis moved.
+; Uses AF, B, DE, HL, IX. Preserves C.
+; ------------------------------------------------------------
+
+Development_StepCamera:
+
+        LD      IX,Renderer3D_Camera_XFrac
+        XOR     A
+        LD      (Development_Axis),A            ; 0 = X axis
+        LD      A,B
+        CALL    Development_StepAxis
+
+        LD      IX,Renderer3D_Camera_YFrac
+        LD      A,1
+        LD      (Development_Axis),A            ; 1 = Y axis
+        LD      A,C
+
+        ; Falls through for the Y axis.
+
+; ------------------------------------------------------------
+; Development_StepAxis
+;
+; Input:  A = signed step (Q6), IX = address of a camera
+;         coordinate (fraction byte, then integer byte)
+; Effect: coordinate += step * 4 (Q8). The move is ignored if
+;         the integer part would leave 0..199 (a move below zero
+;         wraps to $FF, which is also rejected).
+; Uses AF, DE, HL. Preserves C and IX (clobbers B).
+; ------------------------------------------------------------
+
+Development_StepAxis:
+
+        LD      E,A
+        ADD     A,A                     ; carry = sign
+        SBC     A,A
+        LD      D,A                     ; DE = sign-extended step
+        EX      DE,HL                   ; HL = step (Q6)
+        ADD     HL,HL
+        ADD     HL,HL                   ; HL = step (Q8)
+
+        LD      A,(Development_SpeedShift)      ; slow it down: / 2^shift
+        OR      A
+        JR      Z,Development_StepAxis_Add      ; shift 0: full speed
+        LD      B,A
+Development_StepAxis_Slow:
+        SRA     H
+        RR      L
+        DJNZ    Development_StepAxis_Slow
+
+Development_StepAxis_Add:
+
+        LD      E,(IX+0)
+        LD      D,(IX+1)
+        ADD     HL,DE                   ; HL = new coordinate
+
+        LD      A,H
+        CP      TERRAIN_SCROLL_MARGIN
+        JR      C,Development_StepAxis_Edge
+        CP      200 - TERRAIN_SCROLL_MARGIN
+        JR      C,Development_StepAxis_Store    ; inside the safe band
+
+Development_StepAxis_Edge:
+
+        ; Near the edge of the square (or past it): slide the terrain window
+        ; one block that way and move the camera by -64 / +64 to match.
+        ; H = $FF..$F0 means the move went below zero.
+        PUSH    BC
+        PUSH    IX
+        PUSH    HL
+        LD      A,H
+        CP      201
+        JR      NC,Development_StepAxis_Low
+        CP      100
+        JR      C,Development_StepAxis_Low
+        LD      D,1                             ; high side: terrain +1 block
+        LD      A,-64
+        JR      Development_StepAxis_Go
+Development_StepAxis_Low:
+        LD      D,$FF                           ; low side: terrain -1 block
+        LD      A,64
+Development_StepAxis_Go:
+        LD      (Development_ScrollAdj),A
+        LD      A,(Development_Axis)
+        OR      A
+        LD      B,D
+        LD      C,0
+        JR      Z,Development_StepAxis_Call     ; X axis
+        LD      B,0
+        LD      C,D
+Development_StepAxis_Call:
+        CALL    Terrain_Scroll                  ; A = 0 slid, 2 refused, 1 fatal
+        POP     HL
+        POP     IX
+        POP     BC
+        OR      A
+        JR      NZ,Development_StepAxis_NoScroll
+        LD      A,(Development_ScrollAdj)
+        ADD     A,H
+        LD      H,A                             ; camera moves with the terrain
+        JR      Development_StepAxis_Store
+
+Development_StepAxis_NoScroll:
+
+        CP      2
+        JP      NZ,Development_Terrain_Failure  ; the terrain is gone
+        LD      A,H
+        CP      200
+        RET     NC                              ; the world ends here: ignore
+
+Development_StepAxis_Store:
+
+        LD      (IX+0),L
+        LD      (IX+1),H
+
+        LD      A,1
+        LD      (Development_Moved),A
+        RET
+
+Development_Moved:
+        DEFB    0
+
+Development_Axis:
+        DEFB    0                       ; axis being stepped: 0 = X, 1 = Y
+
+Development_ScrollAdj:
+        DEFB    0                       ; camera adjustment after a slide
+
+Development_SpeedShift:
+        DEFB    CAMERA_SPEED_SHIFT
+
+Development_LDown:
+        DEFB    0
+
+Development_TDown:
+        DEFB    0
+
+Development_GDown:
+        DEFB    0
+
+Development_NewTile:
+        DEFB    0
+
+Development_TileIndex:
+        DEFB    TERRAIN_TILE_SD97
+
+Development_TileName:
+        DEFB    "SD97",0
+
+Development_Sin:
+        DEFB    0
+
+Development_Cos:
+        DEFB    0
+
+
+; ------------------------------------------------------------
+; Terrain sample results
+; ------------------------------------------------------------
+
+Development_Height_00:
+        DW      0
+
+Development_Height_199_00:
+        DW      0
+
+Development_Height_00_199:
+        DW      0
+
+Development_Height_199_199:
+        DW      0
+
+Development_Height_100_100:
+        DW      0
+
+
+; ------------------------------------------------------------
+; Memory guard: everything must stay below the slot 5 window
+; ------------------------------------------------------------
+
+        DISPLAY "Code and data end at: ", /A, $
+        DISPLAY "Terrain window at: ", /A, TERRAIN_WINDOW
+        DISPLAY "Bytes free below the window: ", /D, TERRAIN_WINDOW - $
+        ASSERT $ <= TERRAIN_WINDOW, "Code/data overlaps the terrain window"
+
+; ------------------------------------------------------------
+; Astronomy engine (library): code at $6000 (slot 3), data pages ENG_A_PAGE / ENG_B_PAGE,
+; variables from $E000. Included last because it moves the assembler's ORG and MMU 6.
+; Needs engine_core.asm, engine_state.asm, constants.inc, star_catalogue.inc in this folder.
+; ------------------------------------------------------------
+
+        INCLUDE "engine/engine.asm"
+        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 2 * PI_BRIDGE == ENGINE_PAGE_LAST, "engine or Pi pages differ from the guard in terrain_world.asm"
+        ASSERT PI_PAGE_A == ENG_B_PAGE + 1 && PI_PAGE_B == ENG_B_PAGE + 2, "the Pi bridge pages must follow the engine pages"
+
+; The runtime module, slot 3: our own frame interrupt (IM 2) at $7E00..$7FFF and the frame-time readout, clock keys and
+; pitch keys at $7A00.., between the engine and the interrupt module (runtime.asm = interrupt.asm + stats.asm).
+        INCLUDE "system/runtime.asm"
+
+; Glue code lives at $4000 (slot 2: the ULA screen, which is hidden under Layer 2). $4000-$5BFF is free:
+; the system variables start at $5C00 and nothing in the terrain uses this area. The NEX already carries bank 5.
+        ORG $4000
+        INCLUDE "system/glue.asm"
+        ; IF PI_BRIDGE
+        ; INCLUDE "pi_glue.asm"                   ; the resident part of the Pi bridge (about 200 bytes)
+        ; ENDIF
+GLUE_END:
+        ASSERT GLUE_END <= $5B00, "Glue code runs into the system variables at $5B00"
+        DISPLAY "Glue code ends at: ", /A, GLUE_END
+        DISPLAY "Glue bytes free below $5B00: ", /D, $5B00-GLUE_END
+
+        IF PI_BRIDGE
+        ORG $7958
+PI_GLUE_START:
+        INCLUDE "pi/pi_glue.asm"
+PI_GLUE_END:
+        ASSERT PI_GLUE_END <= $7A00, "pi_glue runs into the stats module"
+        DISPLAY "Pi glue: ", /A, PI_GLUE_START, " to ", /A, PI_GLUE_END
+        ENDIF
+
+; The Pi bridge page (pages 42, 43 = NEX bank 21).  Last, like the engine: it moves ORG and MMU 0 / 1.
+        IF PI_BRIDGE
+        INCLUDE "pi/pi_page.asm"
+        ENDIF
+
+; ------------------------------------------------------------
+; Next executable
+; ------------------------------------------------------------
+
+        SAVENEX OPEN "development.nex", Development_Start, $FFFE
+        SAVENEX CORE 2, 0, 0
+        SAVENEX CFG 0
+        SAVENEX AUTO
+        SAVENEX CLOSE
