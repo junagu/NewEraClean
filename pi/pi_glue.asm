@@ -22,6 +22,7 @@ PI_CmpZ80:      DEFB 0                  ; and the two values
 PI_CmpPi:       DEFB 0
 PI_KeyPrev:     DEFB 0
         ENDIF
+PI_Waiting:     DEFB 0                  ; blocks not yet on the Pi: the Z80 does the fine rows meanwhile
 PI_Stage:       DEFB 0                  ; how far Pi_Init got: 1 entered, 2 page mapped, 3 UART, 4 shell, 5 service up, 6 built, 7 done
 
 ; PI_Far: HL = a routine in the bridge page.  Maps the page into slot 1, calls it, puts the slot back.  A and
@@ -67,6 +68,14 @@ Pi_Init:
         LD      A,1
         LD      (PI_Active),A
         RET
+
+; Pi_Step: send one chunk, if any block is waiting.
+Pi_Step:
+        LD      A,(PI_Waiting)
+        OR      A
+        RET     Z
+        LD      HL,PIP_Step
+        JP      Pi_Hook
 
 ; Pi_Hook: HL = PIP_PushBlock or PIP_PushSea.  Does nothing unless the Pi is in use.  A push that fails drops the
 ; Pi for good: its copy of the blocks would be incomplete.
@@ -126,6 +135,10 @@ Pi_Rows:
         OR      A
         SCF
         RET     Z
+        LD      A,(PI_Waiting)
+        OR      A
+        SCF
+        RET     NZ
         LD      A,I
         SCF
         RET     PO                              ; interrupts off: waiting for the Pi could never end

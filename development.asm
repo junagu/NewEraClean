@@ -245,6 +245,9 @@ Development_Idle:
         LD      A,(Renderer3D_Camera_Y)
         LD      C,A
         CALL    Terrain_Prefetch                ; read a block ahead of the camera
+        IF PI_BRIDGE
+        CALL    Pi_Step                         ; one chunk of a waiting block to the Pi
+        ENDIF
         CALL    Development_MoveCamera
         CALL    Stats_IdleEnd                   ; keeps every register, A = moved
         LD      B,A

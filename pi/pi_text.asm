@@ -72,7 +72,11 @@ Pi_DrawStatus:
         OR      A
         JP      NZ,Font_PrintString
         LD      HL,Pi_TextCpu
-        JP      Font_PrintString
+        CALL    Font_PrintString
+        LD      A,(PI_Waiting)
+        LD      L,A
+        LD      H,0
+        JP      Font_PrintNumber
 Pi_DrawOff:
         LD      HL,Pi_TextOff
         CALL    Font_PrintString
@@ -82,7 +86,7 @@ Pi_DrawOff:
         JP      Font_PrintNumber
 
 Pi_TextRows:    DEFB    "PI ROWS",0
-Pi_TextCpu:     DEFB    "PI Z80",0
+Pi_TextCpu:     DEFB    "PI Z80 ",0
 Pi_TextOff:     DEFB    "PI OFF ",0
         ENDIF
         ENDIF

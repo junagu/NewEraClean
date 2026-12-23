@@ -1012,7 +1012,7 @@ Terrain_LB_NoCarry:
         CP      $20                             ; a full 8192 bytes?
         JR      NZ,Terrain_LB_ReadError
         IF PI_BRIDGE
-        LD      HL,PIP_PushBlock                ; the Pi keeps a copy of every resident block (pi_glue.asm)
+        LD      HL,PIP_MarkBlock                ; the Pi keeps a copy of every resident block (pi_glue.asm)
         CALL    Pi_Hook
         ENDIF
         CALL    MMU_RestorePage

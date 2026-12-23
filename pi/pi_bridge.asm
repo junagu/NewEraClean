@@ -138,51 +138,141 @@ PIP_Sync:                               ; take the reply that is still to come, 
         jp      PIB_Collect
 
 ; ---------------------------------------------------------------------------
-PIP_PushBlock:
+PIP_MarkBlock:                          ; a block was loaded: note its slot, send nothing yet
+        ld      a,(Terrain_LW_Slot)
+        ld      e,a
+        ld      d,0
+        ld      hl,PIP_Dirty
+        add     hl,de
+        ld      a,(PIP_Cur)
+        cp      e
+        jr      nz,.other
+        xor     a
+        ld      (PIP_Chunk),a           ; reloaded part way through: start again
+.other: ld      a,(hl)
+        or      a
+        jr      nz,.done
+        inc     (hl)
+        ld      hl,PI_Waiting
+        inc     (hl)
+.done:  or      a
+        ret
+
+PIP_Unmark:                             ; A = slot: nothing left to send for it
+        ld      e,a
+        ld      d,0
+        ld      hl,PIP_Dirty
+        add     hl,de
+        ld      a,(hl)
+        or      a
+        ret     z
+        ld      (hl),0
+        ld      hl,PI_Waiting
+        dec     (hl)
+        ret
+
+; Send one chunk of one waiting block.  Its reply is taken later (PIP_Sync).  Carry = failed.
+PIP_Step:
         call    PIP_Sync
         ret     c
-        ld      hl,(Terrain_BlkX)
-        ld      (PIP_Hdr),hl
-        ld      hl,(Terrain_BlkY)
-        ld      (PIP_Hdr+2),hl
-        ld      hl,0
-        ld      (PIP_Hdr+4),hl          ; byte offset of the chunk in the block
-        ld      hl,TERRAIN_WINDOW
+        ld      a,(PIP_Cur)
+        ld      e,a
+        ld      d,0
+        ld      hl,PIP_Dirty
+        add     hl,de
+        ld      a,(hl)
+        or      a
+        jr      nz,.have
+        ld      hl,PIP_Dirty
+        ld      b,36
+        ld      e,0
+.find:  ld      a,(hl)
+        or      a
+        jr      nz,.found
+        inc     hl
+        inc     e
+        djnz    .find
+        xor     a
+        ld      (PI_Waiting),a
+        ret
+.found: ld      a,e
+        ld      (PIP_Cur),a
+        xor     a
+        ld      (PIP_Chunk),a
+.have:  ld      a,(PIP_Cur)
+        add     a,a
+        ld      c,a
+        ld      b,0
+        ld      hl,Terrain_ResBx
+        add     hl,bc
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        ld      (PIP_Hdr),de
+        ld      hl,Terrain_ResBy
+        add     hl,bc
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        ld      (PIP_Hdr+2),de
+        ld      a,d
+        and     e
+        inc     a
+        jr      z,.gone                 ; $FFFF: the slot holds no block
+        ld      a,(PIP_Chunk)
+        add     a,a
+        add     a,a
+        add     a,a
+        ld      h,a
+        ld      l,0                     ; HL = chunk * 2048
+        ld      (PIP_Hdr+4),hl
+        ld      de,TERRAIN_WINDOW
+        add     hl,de
         ld      (PIP_Ptr),hl
-        ld      a,4
-        ld      (PIP_N),a
-.chunk: ld      a,PIB_T_PUT
+        ld      a,(PIP_Cur)
+        ld      e,a
+        ld      d,0
+        ld      hl,Terrain_PageIds
+        add     hl,de
+        ld      b,(hl)
+        ld      a,TERRAIN_MMU_SLOT
+        call    MMU_MapPage
+        or      a
+        jr      nz,.later
+        ld      a,PIB_T_PUT
         ld      hl,(PIP_Ptr)
         ld      bc,2048
         ld      de,PIP_Hdr
         call    PIB_PostH
+        push    af
+        call    MMU_RestorePage
+        pop     af
         ret     c
-        ld      a,(PIP_PendF)           ; the reply of the chunk before this one
-        or      a
-        jr      z,.nopend
-        ld      a,(PIP_Pend)
-        call    PIB_Collect
-        ret     c
-.nopend:
         ld      a,(PIB_Seq)
-        ld      (PIP_Pend),a            ; this chunk's reply is taken after the next one is sent
+        ld      (PIP_Pend),a
         ld      a,1
         ld      (PIP_PendF),a
-        ld      hl,(PIP_Ptr)
-        ld      de,2048
-        add     hl,de
-        ld      (PIP_Ptr),hl
-        ld      hl,(PIP_Hdr+4)
-        add     hl,de
-        ld      (PIP_Hdr+4),hl
-        ld      hl,PIP_N
-        dec     (hl)
-        jr      nz,.chunk
-        or      a
-        ret                             ; the last chunk's reply stays outstanding (PIP_Sync)
+        ld      hl,PIP_Chunk
+        inc     (hl)
+        ld      a,(hl)
+        cp      4
+        jr      c,.later
+.gone:  ld      a,(PIP_Cur)
+        call    PIP_Unmark
+        xor     a
+        ld      (PIP_Chunk),a
+        ret
+.later: or      a
+        ret
+
+PIP_Dirty:      DS 36,0                 ; 1 = the block in this slot is still to be sent
+PIP_Cur:        DB 0                    ; the slot being sent
+PIP_Chunk:      DB 0                    ; its next chunk, 0..3
 
 ; ---------------------------------------------------------------------------
 PIP_PushSea:
+        ld      a,(Terrain_LW_Slot)
+        call    PIP_Unmark
         call    PIP_Sync
         ret     c
         ld      hl,(Terrain_BlkX)
