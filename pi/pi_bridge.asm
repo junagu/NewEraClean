@@ -19,7 +19,7 @@
 ; Z80 is not held up waiting for the Pi.
 ; ============================================================================
 
-PI_RATE_IDX     EQU 0                   ; 0..5 = 115200 230400 460800 921600 1500000 3000000
+PI_RATE_IDX     EQU 3                   ; 0..5 = 115200 230400 460800 921600 1500000 3000000
 PI_BUILD_POLLS  EQU 240                 ; how long Init waits for the Pi's gcc: polls of 25 frames (2 minutes)
 PI_TRIES        EQU 3                   ; start attempts
 PI_ACK_FRAMES   EQU 25                  ; how long a reply may take before the Pi is given up (0.5 s)
