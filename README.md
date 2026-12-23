@@ -6,19 +6,33 @@ everything.
 
 
 Q A O P - move forward and rotate
+
 Z X - strafe left right
+
 R / F - raise or lower the eye height by 5 dm (0.5 m) per redraw, limited to 10 to 2000 dm. Raising it gives a hover or aerial view, which is also a good way to see the hills.
+
 1 to 5 - set the speed directly: 1 is a full sample per redraw, 4 is the current default (1/8 sample), 5 is the slowest. They select rather than step, so a long press does nothing odd.
+
 L - cycle Lighting_SetPhase
+
 T loads the next tile and G the previous one
+
 C V B N - sleep (snooze,cat,4,8)
+
 Day-jump keys: 
+
 M jumps one day
+
 J seven days
+
 K 28 days
+
 H show/hide text 
+
 Y pauses and resumes the clock.
+
 W and E step the speed from x1 to x64, about 0.4 to 25.6 game minutes per real second.
+
 S resets the maxima.
 
 
