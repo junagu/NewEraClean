@@ -111,6 +111,12 @@ PIP_Init:
 ; ---------------------------------------------------------------------------
 ; Stop a service left running.  A shell with no service gets junk, then ctrl-E ctrl-U (clear line), LF.
 PIP_Quit:
+        ld      a,PI_RATE_IDX
+        call    PIB_SetPrescalerIdx
+        call    PIP_QuitSend            ; a service left at the fast rate
+        xor     a
+        call    PIB_SetPrescalerIdx     ; the shell and a new service are at 115200
+PIP_QuitSend:
         ld      hl,PIP_QuitBytes
         ld      b,10
 .q:     ld      a,(hl)
