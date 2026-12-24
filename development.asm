@@ -1183,6 +1183,7 @@ PI_GLUE_END:
         MMU 1, PAGE_COLD
         ORG $2000
         INCLUDE "Graphics/Palette/palette_data.asm"
+        INCLUDE "system/glue_cold.asm"
         ASSERT $ <= $4000, "page 44 is full"
         DISPLAY "Cold page ends at: ", /A, $
 
