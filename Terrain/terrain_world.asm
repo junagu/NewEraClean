@@ -85,7 +85,8 @@ TERRAIN_TOTAL_PAGES     EQU TERRAIN_FINE_PAGES + TERRAIN_BD_PAGES
         DEFINE  PI_BRIDGE 0                     ; development.asm defines it as 1 to build the Raspberry Pi bridge
         ENDIF
 ENGINE_PAGE_FIRST       EQU 40
-ENGINE_PAGE_LAST        EQU 41 + 2 * PI_BRIDGE   ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
+PAGE_COLD               EQU 44                   ; banked data (palettes), in both builds
+ENGINE_PAGE_LAST        EQU PAGE_COLD            ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
         ASSERT ENGINE_PAGE_LAST >= ENGINE_PAGE_FIRST, "engine page range"
 
 ; Backdrop window (see Terrain_BackdropUpdate): the camera stays at least MARGIN posts

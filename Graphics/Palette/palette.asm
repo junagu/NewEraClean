@@ -108,7 +108,24 @@ Palette_Load_SavedIndex:
 ; ============================================================
 ; The palette data (its own file, so it is easy to change), then the lighting code (was lighting.asm).
 ; ============================================================
-        INCLUDE "Graphics/Palette/palette_data.asm"
+; The palette data is in page 44 (see the end of development.asm).  It is only visible while mapped:
+; every reader goes through one of the routines below.
+Palette_MapData:                        ; out: A = 0 and Z if mapped
+        LD      A,1
+        LD      B,PAGE_COLD
+        JP      MMU_MapPage
+
+Palette_LineUpdate:                     ; Glue_LineUpdate (sky, haze and line colours) with the data mapped
+        CALL    Palette_MapData
+        RET     NZ
+        CALL    Glue_LineUpdate
+        JP      MMU_RestorePage
+
+Palette_SunUpdate:                      ; Glue_SunUpdate (the light on the ground) with the data mapped
+        CALL    Palette_MapData
+        RET     NZ
+        CALL    Glue_SunUpdate
+        JP      MMU_RestorePage
 
 ; ============================== (was lighting.asm) ==============================
 ; ============================================================
@@ -156,6 +173,11 @@ Lighting_SetPhase_Error:
 ; Loads the sky bands and the terrain ramp of the selected phase.
 ; Output: A = 0. Clobbers AF, BC, DE, HL.
 Lighting_ApplyPalette:
+        CALL    Palette_MapData
+        RET     NZ
+        CALL    Lighting_ApplyMapped
+        JP      MMU_RestorePage
+Lighting_ApplyMapped:
         LD      A,(Lighting_Phase)
         ADD     A,A
         ADD     A,A                             ; 4 bytes per phase

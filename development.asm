@@ -178,12 +178,12 @@ Development_Terrain_Ready:
         CALL    Stats_Init
         LD      HL,(T_STATE)
         LD      (Development_LastMinute),HL
-        CALL    Glue_SunUpdate                  ; first Sun and palette before the first frame
+        CALL    Palette_SunUpdate               ; first Sun and palette before the first frame
 
 Development_Frame:
 
         CALL    Stats_FrameStart
-        CALL    Glue_LineUpdate                 ; wireframe line colour: light, Moon, glare
+        CALL    Palette_LineUpdate              ; wireframe line colour: light, Moon, glare
 
         ; Camera elevation for the current position. Also kept
         ; for inspection in DeZog.
@@ -233,7 +233,7 @@ Development_Idle:
         CALL    Glue_SleepStep                  ; keys C V B N: jump the clock forward
         LD      A,(Development_Redraw)
         OR      A
-        CALL    NZ,Glue_SunUpdate               ; the Sun and the light: once per game minute
+        CALL    NZ,Palette_SunUpdate            ; the Sun and the light: once per game minute
         CALL    Glue_UTurnStep                  ; key U: turn through 180 degrees
         CALL    Glue_TextKey                    ; key H: show or hide the text
         IF PI_BRIDGE && DEBUG_KEYS && PI_COMPARE
@@ -1142,7 +1142,7 @@ Development_Height_100_100:
 ; ------------------------------------------------------------
 
         INCLUDE "engine/engine.asm"
-        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 2 * PI_BRIDGE == ENGINE_PAGE_LAST, "engine or Pi pages differ from the guard in terrain_world.asm"
+        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == ENGINE_PAGE_LAST && PAGE_COLD == ENGINE_PAGE_LAST, "engine or Pi pages differ from the guard in terrain_world.asm"
         ASSERT PI_PAGE_A == ENG_B_PAGE + 1 && PI_PAGE_B == ENG_B_PAGE + 2, "the Pi bridge pages must follow the engine pages"
 
 ; The runtime module, slot 3: our own frame interrupt (IM 2) at $7E00..$7FFF and the frame-time readout, clock keys and
@@ -1178,6 +1178,13 @@ PI_GLUE_END:
 ; ------------------------------------------------------------
 ; Next executable
 ; ------------------------------------------------------------
+
+; Page 44 (slot 1 = $2000): data that is mapped only while it is read.  It moves ORG and MMU 1.
+        MMU 1, PAGE_COLD
+        ORG $2000
+        INCLUDE "Graphics/Palette/palette_data.asm"
+        ASSERT $ <= $4000, "page 44 is full"
+        DISPLAY "Cold page ends at: ", /A, $
 
         SAVENEX OPEN "development.nex", Development_Start, $FFFE
         SAVENEX CORE 2, 0, 0
