@@ -21,7 +21,7 @@
 ;   MMU_RestorePage: restores the most recently saved mapping.
 ;   MMU_GetDepth: returns A=current restore-stack depth.
 ;   MMU_Reset: clears the restore stack (does not change MMU).
-;   MMU_CopyBytes: HL=source, DE=destination, BC=byte count.
+;   (no copy routine)
 ;       Copies within the currently visible address space (LDIR).
 ;
 ; Clobbers AF, BC, DE, HL. Not re-entrant. The mapping transaction
@@ -170,22 +170,7 @@ MMU_MapPage_Interrupts_Off:
         OR A
         RET
 
-; ------------------------------------------------------------
-; MMU_CopyBytes
-; Input: HL=source, DE=destination, BC=byte count.
-; Copies bytes in the current CPU mapping. The caller maps any
-; required bank windows before calling and restores them afterward.
-; A zero byte count is a no-op (LDIR with BC=0 would copy 64KB).
-; Output: A=0. Clobbers AF, BC, DE, HL.
-; ------------------------------------------------------------
-MMU_CopyBytes:
-        LD A,B
-        OR C
-        RET Z
-        LDIR
-        XOR A
-        RET
-
+; (MMU_CopyBytes was here: nothing called it)
 ; ------------------------------------------------------------
 ; MMU_GetDepth — A=current number of saved mappings.
 ; MMU_Reset — clears the restore stack only; MMU is untouched.

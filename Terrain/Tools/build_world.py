@@ -8,8 +8,9 @@ build_world.py - OS Terrain 50 -> NXWD world file (format version 1)
   python build_world.py backdrop <world.bin> <bd800.bin> [--checks N]   (tiled 800 m maximum heights)
 
 Needs Python 3 and numpy. Reads OS Terrain 50 ASC grids, loose or inside .zip files
-(searched recursively). Water (rivers, lakes) is NOT in this version: the 2 water bits
-are written as 0 (land) or 3 (sea) only. See WORLD_FORMAT.md.
+(searched recursively). The 2 water bits are 0 land, 1 lake, 2 river, 3 sea. Lakes and
+tidal water come from --oml (OS OpenMap Local), rivers from --rivers (OS Open Rivers);
+without them only land and sea are written. See WORLD_FORMAT.md.
 
 Coordinates are metres on the OS National Grid. Sample (x, y) is at
 (origin_e + 50x, origin_n + 50y); y = 0 is the SOUTH row, as in the engine's flat map.

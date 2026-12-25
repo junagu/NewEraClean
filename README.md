@@ -43,7 +43,8 @@ Needs SjASMPlus (tested with v1.24.0) and Python 3.
     python3 pi/build.py --check    # exit code 1: run python3 pi/build.py
     sjasmplus --zxnext development.asm
 
-Developed on the JNEXT emulator (3.02 core). Not yet tested on real hardware.
+Developed on the JNEXT emulator (3.02 core). The Pi link runs at 921600 baud, which needs
+JNEXT v1.5.40 or later. Not yet tested on real hardware.
 
 ## World data
 

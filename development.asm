@@ -108,42 +108,12 @@ Development_Main:
         JP      NZ,Development_Terrain_Failure
 
 ; ------------------------------------------------------------
-; Verify terrain height access
+; Terrain is loaded
 ; ------------------------------------------------------------
 
 Development_Terrain_Ready:
 
-        LD      B,0
-        LD      C,0
-        CALL    Terrain_GetHeight
-        JP      C,Development_Terrain_Failure
-        LD      (Development_Height_00),HL
-
-        LD      B,199
-        LD      C,0
-        CALL    Terrain_GetHeight
-        JP      C,Development_Terrain_Failure
-        LD      (Development_Height_199_00),HL
-
-        LD      B,0
-        LD      C,199
-        CALL    Terrain_GetHeight
-        JP      C,Development_Terrain_Failure
-        LD      (Development_Height_00_199),HL
-
-        LD      B,199
-        LD      C,199
-        CALL    Terrain_GetHeight
-        JP      C,Development_Terrain_Failure
-        LD      (Development_Height_199_199),HL
-
-        LD      B,100
-        LD      C,100
-        CALL    Terrain_GetHeight
-        JP      C,Development_Terrain_Failure
-        LD      (Development_Height_100_100),HL
-
-
+; (the start-up height check was here)
         CALL    Renderer_Init
         OR      A
         JP      NZ,Development_Terrain_Failure
@@ -1106,26 +1076,7 @@ Development_Cos:
         DEFB    0
 
 
-; ------------------------------------------------------------
-; Terrain sample results
-; ------------------------------------------------------------
-
-Development_Height_00:
-        DW      0
-
-Development_Height_199_00:
-        DW      0
-
-Development_Height_00_199:
-        DW      0
-
-Development_Height_199_199:
-        DW      0
-
-Development_Height_100_100:
-        DW      0
-
-
+; (the start-up height check's results were here)
 ; ------------------------------------------------------------
 ; Memory guard: everything must stay below the slot 5 window
 ; ------------------------------------------------------------
