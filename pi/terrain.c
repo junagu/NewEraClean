@@ -34,6 +34,11 @@ static u16 win[WIN * WIN];
 static int ready;
 static u16 blk[36][4096];
 static u32 bxs[36], bys[36], have[36];
+/* backdrop window: 2 x 2 blocks of 64 x 64 posts (800 m), heights in dm; sent with put(), by | 0x8000 */
+static u16 bd[4][4096];
+static u32 bdx[4], bdy[4], bdh[4];
+static const u16 bddepths[10] = {64, 92, 132, 188, 268, 380, 540, 768, 1088, 1408};
+static const u8 bdlights[10] = {2, 2, 2, 2, 5, 5, 5, 6, 6, 6};
 static int mirror;
 static u32 sx0, sy0;
 
@@ -72,15 +77,23 @@ void synth(void) {
 /* one chunk of block (bx, by): d = len bytes of the block's 8192, starting at byte off.  The chunks of a
    block must come in order from off = 0.  Returns 0 if taken, 1 if refused (the block is then not valid). */
 int put(u32 bx, u32 by, u32 off, const u8 *d, u32 len) {
-  u32 s = (by % 6) * 6 + (bx % 6), i;
-  u8 *dst = (u8 *)blk[s];
-  if (off == 0) { bxs[s] = bx; bys[s] = by; have[s] = 0; }
-  if ((off & 1) || (len & 1) || off + len > 8192 || bxs[s] != bx || bys[s] != by || off != have[s]) {
-    have[s] = 0;
+  u32 s, i, *px, *py, *ph;
+  u8 *dst;
+  if (by & 0x8000) {
+    by &= 0x7FFF;
+    s = (by & 1) * 2 + (bx & 1);
+    dst = (u8 *)bd[s]; px = &bdx[s]; py = &bdy[s]; ph = &bdh[s];
+  } else {
+    s = (by % 6) * 6 + (bx % 6);
+    dst = (u8 *)blk[s]; px = &bxs[s]; py = &bys[s]; ph = &have[s];
+  }
+  if (off == 0) { *px = bx; *py = by; *ph = 0; }
+  if ((off & 1) || (len & 1) || off + len > 8192 || *px != bx || *py != by || off != *ph) {
+    *ph = 0;
     return 1;
   }
   for (i = 0; i < len; i++) dst[off + i] = d[i];
-  have[s] = off + len;
+  *ph = off + len;
   return 0;
 }
 
@@ -227,6 +240,78 @@ static int run(const u8 *r, u8 *out, int m) {
   return ROWS * COLS * 2;
 }
 
+/* post (lx, ly) of the backdrop window with origin (px0, py0); a block not there reads as sea */
+static u16 bdword(u32 px0, u32 py0, int lx, int ly) {
+  u32 bx = (px0 >> 6) + (u32)(lx >> 6), by = (py0 >> 6) + (u32)(ly >> 6), s = (by & 1) * 2 + (bx & 1);
+  if (bdh[s] != 8192 || bdx[s] != bx || bdy[s] != by) return 0;
+  return bd[s][(ly & 63) * 64 + (lx & 63)];
+}
+
+/* Renderer3D_Mesh_BdHeight: position in Q6 posts of the window -> height in dm */
+static u16 bdheight(u32 px0, u32 py0, u16 vx, u16 vy) {
+  int x, fx, y, fy, x1, y1;
+  to_sample(vx, &x, &fx);
+  to_sample(vy, &y, &fy);
+  if (x >= 128) { x = 127; fx = 0; }
+  if (y >= 128) { y = 127; fy = 0; }
+  x1 = x == 127 ? x : x + 1;
+  y1 = y == 127 ? y : y + 1;
+  return lerp(lerp(bdword(px0, py0, x, y), bdword(px0, py0, x1, y), (u16)fx),
+              lerp(bdword(px0, py0, x, y1), bdword(px0, py0, x1, y1), (u16)fx), (u16)fy);
+}
+
+/* rows 26-35: Renderer3D_Mesh_BdSample, then the band smoothing of Renderer3D_Mesh_Smooth */
+static void backdrop(const u8 *r, u8 *out) {
+  u32 camx = (u32)(r[0] | (r[1] << 8)), camy = (u32)(r[2] | (r[3] << 8));
+  u32 wx = (u32)(r[10] | (r[11] << 8)), wy = (u32)(r[12] | (r[13] << 8));
+  u32 px0 = (u32)(r[16] | (r[17] << 8)), py0 = (u32)(r[18] | (r[19] << 8));
+  int angle = r[4];
+  u16 cam_h = (u16)(r[6] | (r[7] << 8)), horizon = (u16)(r[8] | (r[9] << 8));
+  u16 cbx = (u16)((((wx << 8) + camx) >> 6) - (px0 << 6));
+  u16 cby = (u16)((((wy << 8) + camy) >> 6) - (py0 << 6));
+  int row, i;
+  for (row = 0; row < 10; row++) {
+    u16 depth = bddepths[row], half = depth >> 1;
+    u16 dsin = depth_mul(half, sin_t[angle & 255]), dcos = depth_mul(half, sin_t[(angle + 64) & 255]);
+    u16 cdx = (u16)(((s16)dcos) >> 2), cdy = (u16)(-(((s16)dsin) >> 2));
+    u16 ox = (u16)((((s16)cdx) >> 2) + (((s16)cdx) >> 4)), oy = (u16)((((s16)cdy) >> 2) + (((s16)cdy) >> 4));
+    u16 px = (u16)(cbx + dsin - 10 * (s16)cdx);
+    u16 py = (u16)(cby + dcos - 10 * (s16)cdy);
+    u8 sh[COLS], t[COLS + 2];
+    u8 *o = out + (ROWS + row) * COLS * 2;
+    for (i = 0; i < COLS; i++) {
+      u16 h;
+      int base = 0;
+      if (row >= 8) {
+        u16 s = (u16)(bdheight(px0, py0, (u16)(px - ox), (u16)(py - oy))
+          + bdheight(px0, py0, px, py)
+          + bdheight(px0, py0, (u16)(px + ox), (u16)(py + oy)));
+        h = (u16)((s >> 2) + (s >> 4) + (s >> 6) + (s >> 8));
+      } else {
+        h = bdheight(px0, py0, px, py);
+      }
+      if (h != 0) base = land[(h >> 6) & 255] & 0xF8;
+      sh[i] = (u8)(base | bdlights[row]);
+      o[i * 2] = (u8)calc_screen_y(h, (u16)(depth << 4), cam_h, horizon);
+      px = (u16)(px + cdx);
+      py = (u16)(py + cdy);
+    }
+    /* smooth the band (shade bits 3-7) 1-2-1; water (shade under 32) is left alone */
+    for (i = 0; i < COLS; i++) t[i + 1] = sh[i] < 32 ? 0xFF : (u8)(sh[i] >> 3);
+    t[0] = t[1];
+    t[COLS + 1] = t[COLS];
+    for (i = 0; i < COLS; i++) {
+      int c = t[i + 1], prev = t[i], nxt = t[i + 2];
+      if (c != 0xFF) {
+        if (prev == 0xFF) prev = c;
+        if (nxt == 0xFF) nxt = c;
+        sh[i] = (u8)((sh[i] & 7) | (((prev + 2 * c + nxt + 2) >> 2) << 3));
+      }
+      o[i * 2 + 1] = sh[i];
+    }
+  }
+}
+
 /* the frame checksum of the service protocol: s1 += byte, s2 += s1 (mod 256); result s1 + 256 * s2 */
 u32 cks(const u8 *d, u32 n) {
   u32 s1 = 0, s2 = 0, i;
@@ -239,3 +324,10 @@ u32 cks(const u8 *d, u32 n) {
 
 int p1(const u8 *r, u8 *out) { return run(r, out, 0); }
 int p1m(const u8 *r, u8 *out) { return run(r, out, 1); }
+/* 20 byte request: bytes 16-19 = backdrop window origin Px0, Py0 (posts); Px0 0xFFFF = fine rows only */
+int p1b(const u8 *r, u8 *out) {
+  int n = run(r, out, 1);
+  if (r[16] == 0xFF && r[17] == 0xFF) return n;
+  backdrop(r, out);
+  return (ROWS + 10) * COLS * 2;
+}

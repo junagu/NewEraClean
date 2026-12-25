@@ -2208,6 +2208,10 @@ Terrain_BackdropLoadBlock:
         LD      A,B
         CP      $20                             ; a full 8192 bytes?
         JR      NZ,Terrain_BD_ReadErr
+        IF PI_BRIDGE
+        LD      HL,PIP_MarkBlock                ; the Pi keeps the backdrop blocks too
+        CALL    Pi_Hook
+        ENDIF
         CALL    MMU_RestorePage
         OR      A
         JP      NZ,Terrain_BD_BlkErr
@@ -2231,6 +2235,10 @@ Terrain_BD_Zero:
         LD      BC,TERRAIN_PAGE_SIZE - 1
         LD      (HL),0
         LDIR
+        IF PI_BRIDGE
+        LD      HL,PIP_MarkBlock                ; an all-sea backdrop block is sent like any other
+        CALL    Pi_Hook
+        ENDIF
         CALL    MMU_RestorePage
         OR      A
         JP      NZ,Terrain_BD_BlkErr

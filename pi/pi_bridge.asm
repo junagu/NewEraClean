@@ -29,6 +29,7 @@ PIB_T_PUT       EQU 18
 PIB_T_SEA       EQU 19
 PIB_T_P1        EQU 20
 PIP_FINE_BYTES  EQU 26 * 21 * 2         ; the fine rows: 26 rows x 21 points x (Y, shade)
+PIP_ALL_BYTES   EQU 36 * 21 * 2         ; with the 10 backdrop rows
 
 ; ---------------------------------------------------------------------------
 ; Border while it runs (a hang leaves the colour of its stage; PI_Stage keeps the number):
@@ -190,7 +191,7 @@ PIP_Step:
         or      a
         jr      nz,.have
         ld      hl,PIP_Dirty
-        ld      b,36
+        ld      b,40
         ld      e,0
 .find:  ld      a,(hl)
         or      a
@@ -225,6 +226,12 @@ PIP_Step:
         and     e
         inc     a
         jr      z,.gone                 ; $FFFF: the slot holds no block
+        ld      a,(PIP_Cur)
+        cp      36                      ; slots 36..39 = backdrop: bit 15 of by tells the Pi
+        jr      c,.fine
+        ld      hl,PIP_Hdr+3
+        set     7,(hl)
+.fine:
         ld      a,(PIP_Chunk)
         add     a,a
         add     a,a
@@ -271,7 +278,7 @@ PIP_Step:
 .later: or      a
         ret
 
-PIP_Dirty:      DS 36,0                 ; 1 = the block in this slot is still to be sent
+PIP_Dirty:      DS 40,0                 ; 1 = the block in this slot is still to be sent
 PIP_Cur:        DB 0                    ; the slot being sent
 PIP_Chunk:      DB 0                    ; its next chunk, 0..3
 
@@ -324,17 +331,28 @@ PIP_Compare:
         ld      (PIP_Req+14),a
         xor     a
         ld      (PIP_Req+15),a
+        ld      de,$FFFF
+        ld      hl,PIP_FINE_BYTES
+        ld      a,(Renderer3D_Mesh_Rows)
+        cp      MESH_ROWS_ALL
+        jr      nz,.nobd
+        ld      de,(Terrain_BdPx0)
+        ld      hl,PIP_ALL_BYTES
+.nobd:  ld      (PIP_Req+16),de
+        ld      (PIP_CmpLen),hl
+        ld      hl,(Terrain_BdPy0)
+        ld      (PIP_Req+18),hl
         call    PIL_Drain               ; nothing is outstanding now
         ld      a,PIB_T_P1
         ld      hl,PIP_Req
-        ld      bc,16
+        ld      bc,20
         call    PIB_Post
         jp      c,.noans
         ld      a,(PIB_Seq)
         call    PIB_Collect
         jp      c,.noans
         ld      hl,(PIB_RLen)
-        ld      de,PIP_FINE_BYTES
+        ld      de,(PIP_CmpLen)
         or      a
         sbc     hl,de
         jp      nz,.noans
@@ -342,7 +360,7 @@ PIP_Compare:
         ld      (PI_CmpBad),hl
         ld      hl,Renderer3D_Mesh_Points
         ld      de,PIB_RBuf
-        ld      bc,PIP_FINE_BYTES
+        ld      bc,(PIP_CmpLen)
 .cmp:   ld      a,(de)
         cp      (hl)
         call    nz,.bad
@@ -382,7 +400,7 @@ PIP_Compare:
         ld      (PI_CmpPi),a
         pop     bc                      ; the counter again, for the position
         push    bc
-        ld      hl,PIP_FINE_BYTES
+        ld      hl,(PIP_CmpLen)
         or      a
         sbc     hl,bc
         ld      (PI_CmpFirst),hl
@@ -449,10 +467,11 @@ PIP_Rows:
 PIP_Polls:      DEFB 0
 PIP_PendF:      DEFB 0                  ; 1 = a reply is still to be taken
 PIP_Pend:       DEFB 0                  ; its sequence number
-PIP_N:          DEFB 0
+; (PIP_N was here: unused)
 PIP_Ptr:        DEFW 0
 PIP_Hdr:        DEFS 6,0                ; bx, by, byte offset
-PIP_Req:        DEFS 16,0               ; the TERRAIN_P1 request
+PIP_Req:        DEFS 20,0               ; the TERRAIN_P1 request (20 bytes for the compare)
+PIP_CmpLen:     DEFW 0                  ; reply length the compare expects
 
 ; ---------------------------------------------------------------------------
 ; The link library (code, tables, variables, the reply buffer).  Its service text goes to PI_PAGE_B.

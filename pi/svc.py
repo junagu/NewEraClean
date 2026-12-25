@@ -166,9 +166,12 @@ class Svc:
         t0 = time.perf_counter()
         if self.lib:
             import ctypes
-            out = ctypes.create_string_buffer(1092)
-            (self.lib.p1m if m else self.lib.p1)(p, out)
-            r = out.raw
+            out = ctypes.create_string_buffer(1512)
+            f = self.lib.p1
+            if m:
+                f = self.lib.p1b if len(p) == 20 else self.lib.p1m
+            n = f(p, out)
+            r = out.raw[:n]
         else:
             r = self.p1_py(p)
         self.lastus = min(65535, int((time.perf_counter() - t0) * 10000))
@@ -246,7 +249,7 @@ class Svc:
                     out += frame(0, seq, self.p1(p))
                 else:
                     out += frame(5 if self.state == 0 else 2, seq, b'')
-            elif t == 20 and n == 16:
+            elif t == 20 and n in (16, 20):
                 self.poll()
                 if self.lib:
                     out += frame(0, seq, self.p1(p, 1))

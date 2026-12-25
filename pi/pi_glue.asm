@@ -123,6 +123,13 @@ Pi_FrameCheck:
         LD      A,(PI_Active)
         OR      A
         RET     Z                               ; no Pi: the state stays "off"
+        LD      A,(PI_Waiting)
+        OR      A
+        JR      Z,Pi_CheckGo
+        LD      A,4                             ; blocks still to send: a compare would be wrong
+        LD      (PI_CmpState),A
+        RET
+Pi_CheckGo:
         LD      HL,PIP_Compare
         JP      PI_Far
         ENDIF
@@ -130,6 +137,8 @@ Pi_FrameCheck:
 ; Pi_Rows (stage 2): called at the start of Renderer3D_DrawMesh.  Carry clear = the Pi filled rows 0..25 of
 ; Renderer3D_Mesh_Points; carry set = the Z80 does them (no Pi, interrupts off, or no answer).  A Pi that does not
 ; answer is dropped (PI_Active = 0) so the game is not slowed down by timeouts.
+        IFDEF PI_STAGE2
+        IF PI_STAGE2
 Pi_Rows:
         LD      A,(PI_Active)
         OR      A
@@ -149,3 +158,5 @@ Pi_Rows:
         LD      (PI_Active),A
         SCF
         RET
+        ENDIF
+        ENDIF

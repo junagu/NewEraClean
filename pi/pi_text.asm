@@ -29,6 +29,13 @@ Pi_DrawStatus:
         LD      H,0
         JP      Font_PrintNumber
 Pi_DrawCmp:
+        CP      4
+        JR      NZ,Pi_DrawNotWait
+        LD      A,(PI_Waiting)
+        LD      L,A
+        LD      H,0
+        JP      Font_PrintNumber
+Pi_DrawNotWait:
         CP      2
         RET     NZ
         LD      HL,(PI_CmpBad)
@@ -58,6 +65,7 @@ Pi_TextState:   DEFB    "OFF",0,0,0,0,0
                 DEFB    "SAME",0,0,0,0
                 DEFB    "DIFF ",0,0,0
                 DEFB    "NO ANS",0,0
+                DEFB    "WAIT ",0,0,0
         ELSE
 ; Pi_DrawStatus: "PI ON" or "PI OFF n" (n = how far Pi_Init got; 7 = it started, then was dropped)
 Pi_DrawStatus:
