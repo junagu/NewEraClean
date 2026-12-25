@@ -1186,8 +1186,7 @@ Renderer3D_DrawMesh:
         LD      (Renderer3D_Mesh_PiRows),A
         CALL    Pi_Rows                         ; carry clear = rows 0..MESH_ROWS-1 of Renderer3D_Mesh_Points are filled
         JR      C,Renderer3D_Mesh_NoPi
-        LD      A,1
-        LD      (Renderer3D_Mesh_PiRows),A
+        LD      (Renderer3D_Mesh_PiRows),A      ; A from Pi_Rows: 1 = the fine rows, 2 = every row
 Renderer3D_Mesh_NoPi:
         ENDIF
         ENDIF
@@ -1215,6 +1214,8 @@ Renderer3D_Mesh_NoPi:
         LD      A,(Renderer3D_Mesh_PiRows)
         OR      A
         JR      Z,Renderer3D_Mesh_PiNone
+        CP      2
+        JP      Z,Renderer3D_Mesh_Pass1Done     ; the Pi did the backdrop too: nothing left to sample
         LD      HL,Renderer3D_Mesh_Points + MESH_COLUMNS * 2 * MESH_ROWS
         LD      (Renderer3D_Mesh_Pointer),HL    ; the fine rows are already in place
         LD      HL,Renderer3D_Mesh_Depths + MESH_ROWS * 2
@@ -2374,6 +2375,13 @@ Renderer3D_Mesh_Sm_Row:
         LD      A,1                             ; fine row: the light
         JR      Renderer3D_Mesh_Sm_Go
 Renderer3D_Mesh_Sm_Back:
+        IFDEF PI_STAGE2
+        IF PI_STAGE2 && PI_BRIDGE
+        LD      A,(Renderer3D_Mesh_PiRows)
+        CP      2
+        JR      Z,Renderer3D_Mesh_Sm_Skip       ; the Pi's backdrop rows are already smoothed
+        ENDIF
+        ENDIF
         XOR     A                               ; backdrop row: the band
 Renderer3D_Mesh_Sm_Go:
         LD      (Renderer3D_Mesh_SmMode),A

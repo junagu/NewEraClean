@@ -75,8 +75,11 @@ Pi_DrawStatus:
         LD      A,(PI_Active)
         OR      A
         JR      Z,Pi_DrawOff
+        LD      A,(Renderer3D_Mesh_PiRows)      ; rows from the Pi in this frame: 1 = fine, 2 = all
+        LD      HL,Pi_TextAll
+        CP      2
+        JP      Z,Font_PrintString
         LD      HL,Pi_TextRows
-        LD      A,(Renderer3D_Mesh_PiRows)      ; 1 = the Pi supplied the fine rows of this frame
         OR      A
         JP      NZ,Font_PrintString
         LD      HL,Pi_TextCpu
@@ -94,6 +97,7 @@ Pi_DrawOff:
         JP      Font_PrintNumber
 
 Pi_TextRows:    DEFB    "PI ROWS",0
+Pi_TextAll:     DEFB    "PI ROWS 36",0
 Pi_TextCpu:     DEFB    "PI Z80 ",0
 Pi_TextOff:     DEFB    "PI OFF ",0
         ENDIF

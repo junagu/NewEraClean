@@ -328,6 +328,12 @@ int p1m(const u8 *r, u8 *out) { return run(r, out, 1); }
 int p1b(const u8 *r, u8 *out) {
   int n = run(r, out, 1);
   if (r[16] == 0xFF && r[17] == 0xFF) return n;
+  {
+    /* Terrain_BackdropLocate: a camera outside the window gets the fine rows only */
+    u32 lx = ((((u32)(r[10] | (r[11] << 8)) << 8) + (u32)(r[0] | (r[1] << 8))) >> 12) - (u32)(r[16] | (r[17] << 8));
+    u32 ly = ((((u32)(r[12] | (r[13] << 8)) << 8) + (u32)(r[2] | (r[3] << 8))) >> 12) - (u32)(r[18] | (r[19] << 8));
+    if (lx >= 128 || ly >= 128) return n;
+  }
   backdrop(r, out);
   return (ROWS + 10) * COLS * 2;
 }

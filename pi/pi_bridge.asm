@@ -440,25 +440,41 @@ PIP_Rows:
         ld      (PIP_Req+14),a
         xor     a
         ld      (PIP_Req+15),a
+        ld      de,$FFFF                ; no backdrop: ask for the fine rows only
+        ld      a,(Terrain_BdValid)
+        or      a
+        jr      z,.nobd
+        ld      de,(Terrain_BdPx0)
+.nobd:  ld      (PIP_Req+16),de
+        ld      hl,(Terrain_BdPy0)
+        ld      (PIP_Req+18),hl
         call    PIL_Drain               ; nothing is outstanding now
         ld      a,PIB_T_P1
         ld      hl,PIP_Req
-        ld      bc,16
+        ld      bc,20
         call    PIB_Post
         ret     c
         ld      a,(PIB_Seq)
         call    PIB_Collect
         ret     c
         ld      hl,(PIB_RLen)
+        ld      de,PIP_ALL_BYTES
+        or      a
+        sbc     hl,de
+        ld      a,2                     ; 2 = every row (flags are kept)
+        ld      bc,PIP_ALL_BYTES
+        jr      z,.copy
+        ld      hl,(PIB_RLen)
         ld      de,PIP_FINE_BYTES
         or      a
         sbc     hl,de
         jr      nz,.bad
-        ld      hl,PIB_RBuf
-        ld      de,Renderer3D_Mesh_Points
+        ld      a,1                     ; 1 = the fine rows only
         ld      bc,PIP_FINE_BYTES
+.copy:  ld      hl,PIB_RBuf
+        ld      de,Renderer3D_Mesh_Points
         ldir
-        or      a                       ; carry clear
+        or      a                       ; carry clear, A kept
         ret
 .bad:   scf
         ret
