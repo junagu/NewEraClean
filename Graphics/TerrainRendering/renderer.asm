@@ -1955,6 +1955,15 @@ Renderer3D_Mesh_Segment_End:
 
 ; A visible pixel: BC = Top + column and H = Y in the current set.  Keeps both sets and IX.
 Renderer3D_Mesh_Segment_Visible:
+        SUB     H                               ; A was the last visible row, H = Y
+        INC     A                               ; rows to fill
+        EXX
+        PUSH    DE
+        LD      E,A                             ; E = rows, for PlotTop
+        EXX
+        LD      A,H
+        DEC     A
+        LD      (BC),A                          ; the last visible row is now Y - 1
         LD      A,C
         SUB     Renderer3D_Mesh_Top & $FF
         LD      (Renderer3D_Mesh_Segment_Column + 1),A
@@ -1962,7 +1971,6 @@ Renderer3D_Mesh_Segment_Visible:
         EXX
         LD      (Renderer3D_Mesh_ShadeAcc),HL   ; PlotTop reads shade and light from memory
         LD      (Renderer3D_Mesh_LightAcc),IX
-        PUSH    DE
         PUSH    BC
         LD      C,A                             ; C = screen Y
 Renderer3D_Mesh_Segment_Column:
@@ -1989,22 +1997,7 @@ Renderer3D_Mesh_Segment_Column:
 ; Preserves BC. Clobbers AF, DE, HL.
 ; ============================================================
 
-Renderer3D_Mesh_PlotTop:
-
-        LD      HL,Renderer3D_Mesh_Top
-        LD      E,B
-        LD      D,0
-        ADD     HL,DE
-        LD      A,(HL)                          ; A = last visible row
-        CP      C
-        RET     C                               ; above Y: hidden
-
-        SUB     C
-        INC     A
-        LD      E,A                             ; E = rows to fill (1..255)
-        LD      A,C
-        DEC     A
-        LD      (HL),A                          ; the last visible row is now Y - 1
+Renderer3D_Mesh_PlotTop:                        ; also needs E = rows to fill (1..255)
 
         ; Ramp colour = MESH_RAMP_FIRST + shade / 8, with the shade
         ; first raised by the dither offset when MESH_DITHER is on.
