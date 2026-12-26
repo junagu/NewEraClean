@@ -2002,9 +2002,6 @@ Renderer3D_Mesh_PlotTop_Band:
         OR      D
         ADD     A,MESH_RAMP_FIRST
         LD      D,A
-        IF MESH_OUTLINE
-        PUSH    DE                              ; keep the fill colour: the line colour is chosen from it
-        ENDIF
 
         IF MESH_GRADIENT
         LD      A,E
@@ -2013,12 +2010,36 @@ Renderer3D_Mesh_PlotTop_Band:
         LD      H,Renderer3D_Mesh_TopC >> 8     ; a short curtain: remember the colour, plain fill
         LD      L,B
         LD      (HL),D
+        IF MESH_OUTLINE
+        ; Filled here, without a call: the line pixel first, then the rows below it.
+        LD      H,Glue_LineTab >> 8
+        LD      L,D
+        LD      A,(HL)                          ; the line colour
+        LD      H,B
+        LD      L,C
+        LD      (HL),A
+        DEC     E
+        RET     Z
+Renderer3D_Mesh_PlotTop_Short:
+        INC     L
+        LD      (HL),D
+        DEC     E
+        JR      NZ,Renderer3D_Mesh_PlotTop_Short
+        RET
+        ELSE
         CALL    Renderer3D_Mesh_Fill            ; keeps B and C
         JR      Renderer3D_Mesh_PlotTop_Filled
+        ENDIF
 Renderer3D_Mesh_PlotTop_Tall:
+        IF MESH_OUTLINE
+        PUSH    DE                              ; keep the fill colour: the line colour is chosen from it
+        ENDIF
         CALL    Renderer3D_Mesh_FillGradient    ; a vertical colour gradient; keeps B and C
 Renderer3D_Mesh_PlotTop_Filled:
         ELSE
+        IF MESH_OUTLINE
+        PUSH    DE                              ; keep the fill colour: the line colour is chosen from it
+        ENDIF
         CALL    Renderer3D_Mesh_Fill           ; keeps B and C
         ENDIF
 
