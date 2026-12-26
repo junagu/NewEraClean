@@ -181,6 +181,7 @@ Development_Frame:
         CALL    Pi_FrameCheck                   ; key D: the Pi's rows against Renderer3D_Mesh_Points
         ENDIF
         ENDIF
+        CALL    Minimap_Frame
         CALL    Development_DrawText
 
         ; The frame was drawn into the back buffer: show it.
@@ -539,6 +540,13 @@ Development_Text_Phases:
         DEFB    "Dusk ",0
         DEFB    "Night",0
         ENDIF
+
+; The mini map (system/minimap.asm) is in page 44.
+Minimap_Frame:
+        CALL    Palette_MapData
+        RET     NZ
+        CALL    Minimap_Update
+        JP      MMU_RestorePage
 
 Development_Terrain_Failure:
         LD      A,2
@@ -1146,6 +1154,7 @@ PI_GLUE_END:
         ORG $2000
         INCLUDE "Graphics/Palette/palette_data.asm"
         INCLUDE "system/glue_cold.asm"
+        INCLUDE "system/minimap.asm"
         ASSERT $ <= $4000, "page 44 is full"
         DISPLAY "Cold page ends at: ", /A, $
 
