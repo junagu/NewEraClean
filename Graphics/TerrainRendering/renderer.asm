@@ -177,9 +177,9 @@ Renderer_Init_PageLoop:
         ; Clip window: the whole 320 x 256 area (X in units of 2 pixels).
         NEXTREG $1C,%00000001           ; reset the Layer 2 clip index
         NEXTREG $18,0
-        NEXTREG $18,159
+        NEXTREG $18,MESH_VIEW_BANKS * 32 - 1
         NEXTREG $18,0
-        NEXTREG $18,255
+        NEXTREG $18,MESH_VIEW_ROWS - 1
 
         ; Enable Layer 2 display.
         ; Do not enable framebuffer memory mapping yet.
@@ -475,6 +475,8 @@ RENDERER_HEIGHTMAP_MODULE_END:
 RENDER3D_SCREEN_WIDTH   EQU 320
 RENDER3D_SCREEN_HEIGHT  EQU 256
 RENDER3D_BANKS          EQU 5           ; 16 KB banks per buffer (320 / 64)
+MESH_VIEW_BANKS         EQU 4           ; banks of terrain shown, from the left (5 = full width)
+MESH_VIEW_ROWS          EQU 208         ; screen rows shown, from the top (256 = full height)
 
 RENDER3D_HORIZON_Y      EQU 133         ; screen Y of the horizon
 
@@ -1505,7 +1507,7 @@ Renderer3D_Mesh_BankLoop:
         LD      HL,Renderer3D_Mesh_Top
         LD      DE,Renderer3D_Mesh_Top + 1
         LD      BC,63
-        LD      (HL),255
+        LD      (HL),MESH_VIEW_ROWS - 1
         LDIR
 
         ; This bank's part of each row starts 4 points (8 bytes) per bank
@@ -1574,7 +1576,7 @@ Renderer3D_Mesh_Haze_Next:
         LD      A,(Renderer3D_Mesh_Bank)
         INC     A
         LD      (Renderer3D_Mesh_Bank),A
-        CP      RENDER3D_BANKS
+        CP      MESH_VIEW_BANKS
         JP      NZ,Renderer3D_Mesh_BankLoop
 
         CALL    Renderer3D_UnmapLayer2
@@ -2203,7 +2205,8 @@ Renderer3D_Mesh_FillGradient:
 
         LD      A,C
         ADD     A,E
-        JP      C,Renderer3D_Mesh_Fill          ; C + E = 256: nothing below the curtain yet
+        CP      MESH_VIEW_ROWS & $FF
+        JP      Z,Renderer3D_Mesh_Fill          ; C + E = view bottom: nothing below the curtain yet
 
         LD      A,D                             ; bands: water (0..3) at either end is a plain fill
         AND     31
