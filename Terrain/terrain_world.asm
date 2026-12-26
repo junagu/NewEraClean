@@ -86,7 +86,8 @@ TERRAIN_TOTAL_PAGES     EQU TERRAIN_FINE_PAGES + TERRAIN_BD_PAGES
         ENDIF
 ENGINE_PAGE_FIRST       EQU 40
 PAGE_COLD               EQU 44                   ; banked data (palettes), in both builds
-ENGINE_PAGE_LAST        EQU PAGE_COLD            ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
+PAGE_GAME               EQU 45                   ; game logic (system/game.asm)
+ENGINE_PAGE_LAST        EQU PAGE_GAME            ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
         ASSERT ENGINE_PAGE_LAST >= ENGINE_PAGE_FIRST, "engine page range"
 
 ; Backdrop window (see Terrain_BackdropUpdate): the camera stays at least MARGIN posts

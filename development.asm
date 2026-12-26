@@ -84,6 +84,8 @@ Terrain_TestAllocFailAfter:
 Development_Main:
         CALL    MMU_Reset
         CALL    Irq_Install                     ; our own IM 2 frame interrupt; Irq_Frames counts frames
+        CALL    Game_Check
+        JP      NZ,Development_Game_Failure
 
         CALL    ENG_INIT                        ; astronomy engine: its data page is mapped only during the call
         OR      A
@@ -183,6 +185,7 @@ Development_Frame:
         ENDIF
         ENDIF
         CALL    Minimap_Frame
+        CALL    Game_Frame
         CALL    Development_DrawText
 
         ; The frame was drawn into the back buffer: show it.
@@ -626,6 +629,33 @@ Minimap_Frame:
         RET     NZ
         CALL    Minimap_Update
         JP      MMU_RestorePage
+
+; The game page (system/game.asm), mapped at slot 1 during a call.
+Game_Map:
+        LD      A,1
+        LD      B,PAGE_GAME
+        JP      MMU_MapPage
+
+Game_Check:                             ; out: Z if the game page answers
+        CALL    Game_Map
+        RET     NZ
+        CALL    Game_Signature
+        PUSH    AF
+        CALL    MMU_RestorePage
+        POP     AF
+        CP      GAME_SIGNATURE
+        RET
+
+Game_Frame:
+        CALL    Game_Map
+        RET     NZ
+        CALL    Game_Update
+        JP      MMU_RestorePage
+
+Development_Game_Failure:
+        LD      A,5                             ; cyan border = no game page
+        OUT     ($FE),A
+        JR      Development_Failed
 
 Development_Terrain_Failure:
         LD      A,2
@@ -1180,7 +1210,7 @@ Development_Cos:
 ; ------------------------------------------------------------
 
         INCLUDE "engine/engine.asm"
-        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == ENGINE_PAGE_LAST && PAGE_COLD == ENGINE_PAGE_LAST, "engine or Pi pages differ from the guard in terrain_world.asm"
+        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_GAME == ENGINE_PAGE_LAST, "engine or Pi pages differ from the guard in terrain_world.asm"
         ASSERT PI_PAGE_A == ENG_B_PAGE + 1 && PI_PAGE_B == ENG_B_PAGE + 2, "the Pi bridge pages must follow the engine pages"
 
 ; The runtime module, slot 3: our own frame interrupt (IM 2) at $7E00..$7FFF and the frame-time readout, clock keys and
@@ -1236,6 +1266,13 @@ PI_GLUE_END:
         INCLUDE "system/minimap.asm"
         ASSERT $ <= $4000, "page 44 is full"
         DISPLAY "Cold page ends at: ", /A, $
+
+; Page 45 (slot 1 = $2000): game logic.
+        MMU 1, PAGE_GAME
+        ORG $2000
+        INCLUDE "system/game.asm"
+        ASSERT $ <= $4000, "game page is full"
+        DISPLAY "Game page ends at: ", /A, $
 
         SAVENEX OPEN "development.nex", Development_Start, $FFFE
         SAVENEX CORE 2, 0, 0
