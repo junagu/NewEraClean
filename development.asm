@@ -157,6 +157,7 @@ Development_Frame:
         CALL    Renderer3D_UpdateCameraHeight
         OR      A
         JP      NZ,Development_Terrain_Failure
+        CALL    Development_SmoothGround
 
         LD      HL,(Renderer3D_Camera_Height)
         LD      (Renderer3D_Test_CameraHeight),HL
@@ -222,8 +223,82 @@ Development_Idle:
         LD      B,A
         LD      A,(Development_Redraw)
         OR      B
+        LD      HL,Development_Easing
+        OR      (HL)                            ; still easing: redraw
         JR      Z,Development_Idle
-        JR      Development_Frame
+        JP      Development_Frame
+
+; ------------------------------------------------------------
+; Development_SmoothGround: move the ground height under the camera
+; half way to the true height on each redraw. Never lower than half
+; the eye height above the true ground. Snaps when within 2 dm, or
+; when 25.6 m or more out (a jump). Sets Development_Easing while
+; more redraws are needed. Uses AF, BC, DE, HL.
+; ------------------------------------------------------------
+Development_SmoothGround:
+        XOR     A
+        LD      (Development_Easing),A
+        LD      HL,(Renderer3D_Camera_Height)
+        LD      DE,(Renderer3D_EyeHeight)
+        OR      A
+        SBC     HL,DE                           ; HL = true ground
+        PUSH    HL
+        LD      DE,(Development_Ground)
+        OR      A
+        SBC     HL,DE                           ; HL = true - eased
+        LD      B,H
+        LD      C,L                             ; BC = signed difference
+        BIT     7,H
+        JR      Z,.abs
+        XOR     A
+        SUB     L
+        LD      L,A
+        SBC     A,A
+        SUB     H
+        LD      H,A
+.abs:   LD      A,H
+        OR      A
+        JR      NZ,.snap
+        LD      A,L
+        CP      3
+        JR      C,.snap
+        SRA     B
+        RR      C
+        LD      H,B
+        LD      L,C
+        ADD     HL,DE
+        EX      DE,HL                           ; DE = new eased height
+        LD      HL,(Renderer3D_EyeHeight)
+        SRL     H
+        RR      L
+        LD      B,H
+        LD      C,L
+        POP     HL
+        PUSH    HL
+        OR      A
+        SBC     HL,BC                           ; HL = lowest allowed
+        JR      C,.keep
+        OR      A
+        SBC     HL,DE
+        ADD     HL,DE                           ; carry = lowest < eased
+        JR      C,.keep
+        EX      DE,HL
+.keep:  POP     HL
+        EX      DE,HL                           ; HL = eased
+        LD      A,1
+        LD      (Development_Easing),A
+        JR      .store
+.snap:  POP     HL
+.store: LD      (Development_Ground),HL
+        LD      DE,(Renderer3D_EyeHeight)
+        ADD     HL,DE
+        LD      (Renderer3D_Camera_Height),HL
+        RET
+
+Development_Ground:
+        DEFW    0
+Development_Easing:
+        DEFB    0
 
 ; ------------------------------------------------------------
 ; Development_DrawText
