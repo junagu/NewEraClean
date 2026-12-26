@@ -54,9 +54,9 @@ FINE_DEPTHS = [2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 32, 42, 56, 72, 96, 126,
 FINE_ROWS = 26
 COLS = 21
 RELIEF_NUM = 5            # RENDER3D_RELIEF_NUM
-RELIEF_SHIFT = 5          # RENDER3D_RELIEF_SHIFT
+RELIEF_SHIFT = 4          # RENDER3D_RELIEF_SHIFT
 DEPTH_FRAC = 6            # RENDER3D_DEPTH_FRAC
-COLUMN_SHIFT = 2          # MESH_COLUMN_SHIFT
+COLUMN_SHIFT = 3          # MESH_COLUMN_SHIFT
 WINDOW = 200              # the Z80 window: samples 0..199, edges repeat
 
 REQ = struct.Struct('<HHBbHHHHbB')  # camX camY angle wE camH horizon Sx0 Sy0 wN pad  (16 bytes)

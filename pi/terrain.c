@@ -170,7 +170,7 @@ static int calc_screen_y(u16 height, u16 depth, u16 cam_h, u16 horizon) {
   if (diff < 0) { diff = (int)height - (int)cam_h; above = 1; }
   if (diff >= 13108) diff = 13107;
   num = (u32)diff * 5;
-  den = depth >> 1;
+  den = depth >> 2;
   if (den == 0) den = 1;
   for (b = 16; b >= 0; b--)
     if ((den << b) <= num) { num -= den << b; q |= 1u << b; }
@@ -193,7 +193,7 @@ static int run(const u8 *r, u8 *out, int m) {
     u16 depth = depths[row], half = depth >> 1;
     int sn = sin_t[angle & 255], cs = sin_t[(angle + 64) & 255];
     u16 dsin = depth_mul(half, sn), dcos = depth_mul(half, cs);
-    u16 cdx = (u16)(((s16)dcos) >> 2), cdy = (u16)(-(((s16)dsin) >> 2));
+    u16 cdx = (u16)(((s16)dcos) >> 3), cdy = (u16)(-(((s16)dsin) >> 3));
     u16 px = (u16)((camx >> 2) + dsin - 10 * (s16)cdx);
     u16 py = (u16)((camy >> 2) + dcos - 10 * (s16)cdy);
     u8 y[COLS], sh[COLS], t[COLS + 2];
@@ -273,7 +273,7 @@ static void backdrop(const u8 *r, u8 *out) {
   for (row = 0; row < 10; row++) {
     u16 depth = bddepths[row], half = depth >> 1;
     u16 dsin = depth_mul(half, sin_t[angle & 255]), dcos = depth_mul(half, sin_t[(angle + 64) & 255]);
-    u16 cdx = (u16)(((s16)dcos) >> 2), cdy = (u16)(-(((s16)dsin) >> 2));
+    u16 cdx = (u16)(((s16)dcos) >> 3), cdy = (u16)(-(((s16)dsin) >> 3));
     u16 ox = (u16)((((s16)cdx) >> 2) + (((s16)cdx) >> 4)), oy = (u16)((((s16)cdy) >> 2) + (((s16)cdy) >> 4));
     u16 px = (u16)(cbx + dsin - 10 * (s16)cdx);
     u16 py = (u16)(cby + dcos - 10 * (s16)cdy);
