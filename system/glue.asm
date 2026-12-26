@@ -738,13 +738,13 @@ Glue_SkyProject:
         LD      A,(Glue_ProjSide)
         OR      A
         JR      NZ,.left
-        LD      BC,160
+        LD      BC,128
         ADD     HL,BC                           ; right of the centre
         OR      A                               ; carry clear
         RET
 .left:  LD      B,H
         LD      C,L
-        LD      HL,160
+        LD      HL,128
         OR      A
         SBC     HL,BC                           ; left of the centre
         OR      A                               ; carry clear
