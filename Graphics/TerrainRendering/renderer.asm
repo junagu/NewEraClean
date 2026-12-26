@@ -482,7 +482,7 @@ RENDER3D_HORIZON_Y      EQU 133         ; screen Y of the horizon
 ; depth 1 = RELIEF_NUM / 2^RELIEF_SHIFT. 5/32 = 0.156. Raise
 ; RELIEF_NUM for more relief, lower it for less.
 RENDER3D_RELIEF_NUM     EQU 5           ; numerator (1..255)
-RENDER3D_RELIEF_SHIFT   EQU 5           ; denominator = 2^shift (1..8)
+RENDER3D_RELIEF_SHIFT   EQU 4           ; denominator = 2^shift (1..8)
 
         ASSERT RENDER3D_RELIEF_NUM >= 1 && RENDER3D_RELIEF_NUM <= 255, "RELIEF_NUM must be 1..255"
         ASSERT RENDER3D_RELIEF_SHIFT >= 1 && RENDER3D_RELIEF_SHIFT <= 8, "RELIEF_SHIFT must be 1..8"
@@ -498,7 +498,7 @@ MESH_BD_ROWS            EQU 10          ; backdrop rows after them (depth in Q6 
 MESH_ROWS_ALL           EQU MESH_ROWS + MESH_BD_ROWS
         ASSERT MESH_ROWS_ALL <= 255, "too many rows"
 MESH_COLUMNS            EQU 21
-MESH_COLUMN_SHIFT       EQU 2           ; field of view: 2 = 136, 3 = 102, 4 = 64 degrees
+MESH_COLUMN_SHIFT       EQU 3           ; field of view: 2 = 136, 3 = 102, 4 = 64 degrees
 MESH_COLUMN_SPACING     EQU 16          ; screen pixels between columns (20 segments of 16)
 MESH_COLOUR             EQU $E2         ; Layer 2 palette index of the outline (MESH_OUTLINE)
 
@@ -1865,51 +1865,78 @@ Renderer3D_Mesh_StepQ8:
 ; Renderer3D_Mesh_Segment
 ;
 ; Plots 16 pixels of one row segment, from column B of the mapped
-; bank, with Y taken from the Q8 value Renderer3D_Mesh_SegY advanced
-; by Renderer3D_Mesh_SegK per pixel, and the shade from
-; Renderer3D_Mesh_ShadeAcc advanced by Renderer3D_Mesh_ShadeK.
-; B is incremented by 16.
+; bank, with Y, shade and light stepped per pixel from SegY/SegK,
+; ShadeAcc/ShadeK and LightAcc/LightK. B is incremented by 16.
 ;
-; The alternate registers hold the Q8 Y value (HL'), the step
-; (DE') and the pixel count (C'). Nothing else in the drawing pass
-; uses them (Renderer3D_Mesh_Fill uses only the main registers),
-; and interrupts are off.
+; Most pixels of the far rows are hidden, so that path stays in
+; registers (the loop is written out 16 times):
+;   one set:   HL = Y (Q8), DE = its step, BC = this column's top
+;   other set: HL = shade (8.8), DE = its step, BC = light step
+;   IX = light (8.8)
+; Only a visible pixel stores shade and light and calls PlotTop.
+; IX and both register sets are used; PlotTop and the fills use
+; neither, and the interrupt handler uses only AF and HL.
+;
+; Clobbers: AF, C, DE, HL, IX and the alternate BC, DE, HL.
 ; ============================================================
 
 Renderer3D_Mesh_Segment:
 
+        LD      A,B                             ; A = first column
         EXX
         LD      HL,(Renderer3D_Mesh_SegY)
         LD      DE,(Renderer3D_Mesh_SegK)
-        LD      C,16
-        EXX
-
-Renderer3D_Mesh_Segment_Pixel:
-
-        EXX
-        LD      A,H                             ; integer part = screen Y
-        ADD     HL,DE
-        EXX
-
+        ADD     A,Renderer3D_Mesh_Top & $FF
         LD      C,A
-        CALL    Renderer3D_Mesh_PlotTop
-
-        ; Advance the shade (PlotTop has used its own value already).
+        ADC     A,Renderer3D_Mesh_Top >> 8
+        SUB     C
+        LD      B,A                             ; BC = Top + column
+        EXX
+        LD      A,B
+        ADD     A,16
+        LD      (Renderer3D_Mesh_Segment_End + 1),A
         LD      HL,(Renderer3D_Mesh_ShadeAcc)
         LD      DE,(Renderer3D_Mesh_ShadeK)
-        ADD     HL,DE
-        LD      (Renderer3D_Mesh_ShadeAcc),HL
-        LD      HL,(Renderer3D_Mesh_LightAcc)
-        LD      DE,(Renderer3D_Mesh_LightK)
-        ADD     HL,DE
-        LD      (Renderer3D_Mesh_LightAcc),HL
+        LD      BC,(Renderer3D_Mesh_LightK)
+        LD      IX,(Renderer3D_Mesh_LightAcc)
+        EXX                                     ; the Y / top set stays current
 
-        INC     B
+        DUP     16
+        LD      A,(BC)                          ; A = last visible row of the column
+        CP      H                               ; H = screen Y
+        CALL    NC,Renderer3D_Mesh_Segment_Visible
+        ADD     HL,DE
+        INC     BC
+        EXX
+        ADD     HL,DE                           ; shade
+        ADD     IX,BC                           ; light
+        EXX
+        EDUP
 
         EXX
-        DEC     C
-        EXX                                     ; EXX leaves the flags alone
-        JR      NZ,Renderer3D_Mesh_Segment_Pixel
+Renderer3D_Mesh_Segment_End:
+        LD      B,0                             ; (patched above) first column + 16
+        RET
+
+; A visible pixel: BC = Top + column and H = Y in the current set.  Keeps both sets and IX.
+Renderer3D_Mesh_Segment_Visible:
+        LD      A,C
+        SUB     Renderer3D_Mesh_Top & $FF
+        LD      (Renderer3D_Mesh_Segment_Column + 1),A
+        LD      A,H
+        EXX
+        LD      (Renderer3D_Mesh_ShadeAcc),HL   ; PlotTop reads shade and light from memory
+        LD      (Renderer3D_Mesh_LightAcc),IX
+        PUSH    DE
+        PUSH    BC
+        LD      C,A                             ; C = screen Y
+Renderer3D_Mesh_Segment_Column:
+        LD      B,0                             ; (patched above) column
+        CALL    Renderer3D_Mesh_PlotTop
+        POP     BC
+        POP     DE
+        LD      HL,(Renderer3D_Mesh_ShadeAcc)
+        EXX
         RET
 
 
