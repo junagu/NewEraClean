@@ -1620,6 +1620,38 @@ Renderer3D_Mesh_DrawRow_Segment:
         INC     HL
         INC     HL
         LD      E,(HL)                          ; E = end Y
+
+        ; Hidden segment test. No pixel is higher on the screen than the smaller
+        ; end Y, so if all 16 columns are filled above that, skip the segment.
+        LD      A,C
+        CP      E
+        JR      C,Renderer3D_Mesh_Seg_MinOk
+        LD      A,E
+Renderer3D_Mesh_Seg_MinOk:
+        LD      D,A                             ; D = smaller Y
+        LD      HL,Renderer3D_Mesh_Top
+        LD      A,B
+        ADD     HL,A
+        LD      IXL,4                           ; 4 x 4 columns
+Renderer3D_Mesh_Seg_Hid:
+        DUP     4
+        LD      A,(HL)                          ; last visible row
+        CP      D
+        JR      NC,Renderer3D_Mesh_Seg_Show     ; something may show
+        INC     HL
+        EDUP
+        DEC     IXL
+        JR      NZ,Renderer3D_Mesh_Seg_Hid
+
+        LD      A,B                             ; all hidden: on to the next segment
+        ADD     A,16
+        LD      B,A
+        LD      HL,(Renderer3D_Mesh_RowPtr)
+        INC     HL
+        INC     HL
+        LD      (Renderer3D_Mesh_RowPtr),HL
+        JP      Renderer3D_Mesh_Seg_Next
+Renderer3D_Mesh_Seg_Show:
         CALL    Renderer3D_Mesh_StepQ8          ; HL = step (keeps B, C)
         LD      (Renderer3D_Mesh_SegK),HL
         LD      H,C
@@ -1692,6 +1724,7 @@ Renderer3D_Mesh_Seg_Land:
         LD      (Renderer3D_Mesh_RowPtr),HL
 
         CALL    Renderer3D_Mesh_Segment         ; plots 16 pixels, B += 16
+Renderer3D_Mesh_Seg_Next:
 
         LD      A,(Renderer3D_Mesh_SegCount)
         DEC     A
