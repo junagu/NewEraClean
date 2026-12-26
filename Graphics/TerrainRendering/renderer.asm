@@ -2142,6 +2142,8 @@ Renderer3D_Mesh_FillGradient:
         LD      H,Renderer3D_Mesh_TopC >> 8
         LD      L,B
         LD      A,(HL)                          ; the colour at the old top
+        CP      D
+        JP      Z,Renderer3D_Mesh_Fill          ; same colour: nothing to blend, TopC already holds it
         LD      (HL),D                          ; record the new one
         LD      (Renderer3D_Mesh_GC0),A
 
