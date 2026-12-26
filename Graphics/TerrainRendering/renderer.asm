@@ -494,7 +494,7 @@ RENDER3D_DEPTH_FRAC     EQU 6
 
 ; Mesh grid: MESH_COLUMNS points (screen X = 16 * column, 0..320) x
 ; MESH_ROWS rows. The row depths are the table Renderer3D_Mesh_Depths
-; (end of file). Point 10 is at the screen centre (X = 160).
+; (end of file). Point 8 is at the view centre (X = 128).
 MESH_ROWS               EQU 26          ; fine rows (depth in Q6 samples), out to 9 samples = 450 m
 MESH_BD_ROWS            EQU 10          ; backdrop rows after them (depth in Q6 posts of 800 m)
 MESH_ROWS_ALL           EQU MESH_ROWS + MESH_BD_ROWS
@@ -1274,7 +1274,7 @@ Renderer3D_Mesh_Lod_Set:
 Renderer3D_Mesh_Geometry:
         ; Geometry of this row (Q6, 64 = one sample):
         ;   column step = DEPTH * (cos, -sin) / 2^MESH_COLUMN_SHIFT
-        ;   first point = camera + DEPTH * (sin, cos) - 10 * column step
+        ;   first point = camera + DEPTH * (sin, cos) - 8 * column step
         ; The depths are even, so DEPTH * sin / 64 = (DEPTH / 2) * sin / 32.
         LD      HL,(Renderer3D_Mesh_Depth)
         SRL     H
@@ -1293,8 +1293,8 @@ Renderer3D_Mesh_Geometry:
         ; X: step = DEPTH * cos >> shift
         CALL    Renderer3D_Mesh_ShiftStep
         LD      (Renderer3D_Mesh_ColDX),HL
-        CALL    Renderer3D_Mesh_Times10
-        EX      DE,HL                           ; DE = 10 * step X
+        CALL    Renderer3D_Mesh_Times8
+        EX      DE,HL                           ; DE = 8 * step X
         LD      HL,(Renderer3D_Mesh_CamX)
         LD      BC,(Renderer3D_Mesh_DSin)
         ADD     HL,BC
@@ -1312,8 +1312,8 @@ Renderer3D_Mesh_Geometry:
         SUB     H
         LD      H,A                             ; HL = -HL
         LD      (Renderer3D_Mesh_ColDY),HL
-        CALL    Renderer3D_Mesh_Times10
-        EX      DE,HL                           ; DE = 10 * step Y
+        CALL    Renderer3D_Mesh_Times8
+        EX      DE,HL                           ; DE = 8 * step Y
         LD      HL,(Renderer3D_Mesh_CamY)
         LD      BC,(Renderer3D_Mesh_DCos)
         ADD     HL,BC
@@ -2655,21 +2655,18 @@ Renderer3D_Mesh_ShiftStep_Loop:
 
 
 ; ============================================================
-; Renderer3D_Mesh_Times10
+; Renderer3D_Mesh_Times8
 ;
-; Input:  HL = signed value S (|10 * S| < 32768)
-; Output: HL = 10 * S
+; Input:  HL = signed value S (|8 * S| < 32768)
+; Output: HL = 8 * S
 ; Clobbers: AF, DE
 ; ============================================================
 
-Renderer3D_Mesh_Times10:
+Renderer3D_Mesh_Times8:
 
-        LD      D,H
-        LD      E,L
         ADD     HL,HL
         ADD     HL,HL                           ; 4 * S
-        ADD     HL,DE                           ; 5 * S
-        ADD     HL,HL                           ; 10 * S
+        ADD     HL,HL                           ; 8 * S
         RET
 
 

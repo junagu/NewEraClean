@@ -194,8 +194,8 @@ static int run(const u8 *r, u8 *out, int m) {
     int sn = sin_t[angle & 255], cs = sin_t[(angle + 64) & 255];
     u16 dsin = depth_mul(half, sn), dcos = depth_mul(half, cs);
     u16 cdx = (u16)(((s16)dcos) >> 3), cdy = (u16)(-(((s16)dsin) >> 3));
-    u16 px = (u16)((camx >> 2) + dsin - 10 * (s16)cdx);
-    u16 py = (u16)((camy >> 2) + dcos - 10 * (s16)cdy);
+    u16 px = (u16)((camx >> 2) + dsin - 8 * (s16)cdx);
+    u16 py = (u16)((camy >> 2) + dcos - 8 * (s16)cdy);
     u8 y[COLS], sh[COLS], t[COLS + 2];
     for (i = 0; i < COLS; i++) {
       int x, fx, yy, fy, nx, ny, x1, y1, light, cls, shade;
@@ -275,8 +275,8 @@ static void backdrop(const u8 *r, u8 *out) {
     u16 dsin = depth_mul(half, sin_t[angle & 255]), dcos = depth_mul(half, sin_t[(angle + 64) & 255]);
     u16 cdx = (u16)(((s16)dcos) >> 3), cdy = (u16)(-(((s16)dsin) >> 3));
     u16 ox = (u16)((((s16)cdx) >> 2) + (((s16)cdx) >> 4)), oy = (u16)((((s16)cdy) >> 2) + (((s16)cdy) >> 4));
-    u16 px = (u16)(cbx + dsin - 10 * (s16)cdx);
-    u16 py = (u16)(cby + dcos - 10 * (s16)cdy);
+    u16 px = (u16)(cbx + dsin - 8 * (s16)cdx);
+    u16 py = (u16)(cby + dcos - 8 * (s16)cdy);
     u8 sh[COLS], t[COLS + 2];
     u8 *o = out + (ROWS + row) * COLS * 2;
     for (i = 0; i < COLS; i++) {

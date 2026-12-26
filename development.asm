@@ -392,12 +392,12 @@ Development_Compass_Abs:
         LD      H,0                             ; HL = distance from the centre
         BIT     7,C
         JR      NZ,Development_Compass_Left
-        LD      DE,160
+        LD      DE,128
         ADD     HL,DE                           ; centre + distance
         JR      Development_Compass_HaveX
 Development_Compass_Left:
         EX      DE,HL                           ; DE = distance
-        LD      HL,160
+        LD      HL,128
         OR      A
         SBC     HL,DE                           ; centre - distance
 Development_Compass_HaveX:
@@ -478,13 +478,13 @@ Development_Compass_Next:
         JR      NC,Development_Compass_Three
         CP      10
         JR      NC,Development_Compass_Two
-        LD      A,156                           ; one digit: 160 - 4
+        LD      A,124                           ; one digit: 128 - 4
         JR      Development_Compass_Degrees
 Development_Compass_Two:
-        LD      A,152
+        LD      A,120
         JR      Development_Compass_Degrees
 Development_Compass_Three:
-        LD      A,148
+        LD      A,116
 Development_Compass_Degrees:
         PUSH    HL                              ; the degrees
         LD      L,A

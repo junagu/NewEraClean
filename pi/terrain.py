@@ -164,8 +164,8 @@ def fine_points(req, row, word_at):
     dcos = depth_mul(half, cos)
     cdx = (s16(dcos) >> COLUMN_SHIFT) & 0xFFFF
     cdy = (-(s16(dsin) >> COLUMN_SHIFT)) & 0xFFFF
-    px = ((req.camx >> 2) + dsin - 10 * s16(cdx)) & 0xFFFF
-    py = ((req.camy >> 2) + dcos - 10 * s16(cdy)) & 0xFFFF
+    px = ((req.camx >> 2) + dsin - 8 * s16(cdx)) & 0xFFFF
+    py = ((req.camy >> 2) + dcos - 8 * s16(cdy)) & 0xFFFF
     pts = []
     for _ in range(COLS):
         x, fx = to_sample(px)
