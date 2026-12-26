@@ -381,8 +381,12 @@ Development_DrawText:
         LD      HL,Development_Text_Place
         CALL    Font_PrintString
         LD      A,(Development_TileIndex)
+        INC     A
+        JR      Z,Development_Text_NoPlace      ; $FF: no jump yet, leave the name blank
+        DEC     A
         CALL    Development_TilePtr             ; the name is the start of the entry
         CALL    Font_PrintString
+Development_Text_NoPlace:
 
         IF PI_BRIDGE
         CALL    Pi_DrawStatus                   ; the Pi comparison result (row 144)
@@ -907,11 +911,11 @@ Development_Move_TDone:
         INC     A
         LD      (Development_GDown),A
         LD      A,(Development_TileIndex)
-        OR      A
-        JR      NZ,Development_Move_GDec
-        LD      A,TERRAIN_TILE_COUNT            ; before the first comes the last
-Development_Move_GDec:
         DEC     A
+        CP      TERRAIN_TILE_COUNT - 1
+        JR      C,Development_Move_GGo
+        LD      A,TERRAIN_TILE_COUNT - 1        ; from the first, or before any jump: the last
+Development_Move_GGo:
         CALL    Development_ChangeTile
         JR      Development_Move_GDone
 
@@ -1145,7 +1149,7 @@ Development_NewTile:
         DEFB    0
 
 Development_TileIndex:
-        DEFB    TERRAIN_TILE_SD97
+        DEFB    $FF                             ; $FF = no jump yet (T then goes to the first)
 
 Development_TileName:
         DEFB    "SD97",0

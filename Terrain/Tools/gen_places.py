@@ -12,20 +12,20 @@ import sys
 
 # name (max 19 characters), easting, northing (metres, OS National Grid)
 PLACES = [
-    ("Buckden Pike",       396000, 478800),   # SD 960 788
+    ("Lancaster Castle",   347350, 461900),   # SD 473 619
     ("Ben Nevis",          216600, 771200),   # NN 166 712
     ("Snowdon",            260900, 354300),   # SH 609 543
     ("Coniston Old Man",   327200, 497800),   # SD 272 978
-    ("Ben Macdui",         298900, 798900),   # NJ 989 989
+    ("Todmorden",          393650, 424150),   # SD 936 241
     ("Arthur's Seat",      327500, 673000),   # NT 275 730
-    ("London",             530200, 179700),   # TQ 302 797
+    ("Kirkby-in-Furness",  323000, 482400),   # SD 230 824
     ("The Cheviot",        390900, 620500),   # NT 909 205
     ("Ben Lawers",         263600, 741400),   # NN 636 414
-    ("High Willhays",      258000,  89300),   # SX 580 893
+    ("Silbury Hill",       410000, 168550),   # SU 100 685
     ("Land's End",         134200,  25000),   # SW 342 250
     ("John o' Groats",     338000, 973400),   # ND 380 734
-    ("Sumburgh Head",      440700,1107700),   # HU 407 077
-    ("Holme Fen",          520900, 289300),   # TL 209 893
+    ("Hoad Hill Ulverston", 329450, 479050),   # SD 294 790
+    ("Pendle Hill",        380450, 441400),   # SD 804 414
 ]
 
 NAME_LEN = 20

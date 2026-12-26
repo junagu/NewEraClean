@@ -7,31 +7,31 @@ TERRAIN_TILE_SD97       EQU 0                   ; the place shown at start-up
 TERRAIN_PLACE_SIZE      EQU 24
 
 Terrain_Places:
-        DEFB    "Buckden Pike",0,0,0,0,0,0,0,0
-        DEFW    7920, 9576                 ; E396000 N478800
+        DEFB    "Lancaster Castle",0,0,0,0
+        DEFW    6947, 9238                 ; E347350 N461900
         DEFB    "Ben Nevis",0,0,0,0,0,0,0,0,0,0,0
         DEFW    4332, 15424                 ; E216600 N771200
         DEFB    "Snowdon",0,0,0,0,0,0,0,0,0,0,0,0,0
         DEFW    5218, 7086                 ; E260900 N354300
         DEFB    "Coniston Old Man",0,0,0,0
         DEFW    6544, 9956                 ; E327200 N497800
-        DEFB    "Ben Macdui",0,0,0,0,0,0,0,0,0,0
-        DEFW    5978, 15978                 ; E298900 N798900
+        DEFB    "Todmorden",0,0,0,0,0,0,0,0,0,0,0
+        DEFW    7873, 8483                 ; E393650 N424150
         DEFB    "Arthur's Seat",0,0,0,0,0,0,0
         DEFW    6550, 13460                 ; E327500 N673000
-        DEFB    "London",0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        DEFW    10604, 3594                 ; E530200 N179700
+        DEFB    "Kirkby-in-Furness",0,0,0
+        DEFW    6460, 9648                 ; E323000 N482400
         DEFB    "The Cheviot",0,0,0,0,0,0,0,0,0
         DEFW    7818, 12410                 ; E390900 N620500
         DEFB    "Ben Lawers",0,0,0,0,0,0,0,0,0,0
         DEFW    5272, 14828                 ; E263600 N741400
-        DEFB    "High Willhays",0,0,0,0,0,0,0
-        DEFW    5160, 1786                 ; E258000 N89300
+        DEFB    "Silbury Hill",0,0,0,0,0,0,0,0
+        DEFW    8200, 3371                 ; E410000 N168550
         DEFB    "Land's End",0,0,0,0,0,0,0,0,0,0
         DEFW    2684, 500                 ; E134200 N25000
         DEFB    "John o' Groats",0,0,0,0,0,0
         DEFW    6760, 19468                 ; E338000 N973400
-        DEFB    "Sumburgh Head",0,0,0,0,0,0,0
-        DEFW    8814, 22154                 ; E440700 N1107700
-        DEFB    "Holme Fen",0,0,0,0,0,0,0,0,0,0,0
-        DEFW    10418, 5786                 ; E520900 N289300
+        DEFB    "Hoad Hill Ulverston",0
+        DEFW    6589, 9581                 ; E329450 N479050
+        DEFB    "Pendle Hill",0,0,0,0,0,0,0,0,0
+        DEFW    7609, 8828                 ; E380450 N441400
