@@ -55,12 +55,8 @@ Development_Start:
         INCLUDE "Graphics/Palette/palette.asm"             ; palette code, palette_data.asm (included inside), lighting code
         INCLUDE "Graphics/TerrainRendering/renderer_sky.asm"
         INCLUDE "Graphics/Fonts/fonts.asm"
-        IF FONT_USE_DOCKINGBAY
-        INCLUDE "Graphics/Fonts/font_dockingbay.asm"
-        ENDIF
-        IF FONT_USE_SPACEHIGHWAY
-        INCLUDE "Graphics/Fonts/font_spacehighway.asm"
-        ENDIF
+        INCLUDE "system/tilemap.asm"
+; (the font tables are assembled in bank 5: see TILE_FONT after the glue code)
         IF PI_BRIDGE && DEBUG_TEXT
         INCLUDE "pi/pi_text.asm"                          ; Pi_DrawStatus: the Pi comparison result line (about 75 bytes)
         ENDIF
@@ -133,6 +129,7 @@ Development_Terrain_Ready:
         JP      NZ,Development_Terrain_Failure
         LD      A,DEVELOPMENT_TEXT_COLOUR
         CALL    Font_SetColour
+        CALL    Tilemap_Init                    ; after Renderer_Init, so the loading border still shows
 
         ; The distant backdrop window around the starting position.
         LD      A,(Renderer3D_Camera_X)
@@ -188,6 +185,7 @@ Development_Frame:
 
         ; The frame was drawn into the back buffer: show it.
         CALL    Renderer_Flip
+        CALL    Tilemap_TextShow                ; the text changes with the picture
         CALL    Stats_FrameEnd
 
 
@@ -239,6 +237,7 @@ COMPASS_NORTH_COLOUR    EQU $E0                 ; red in the default palette
 
 Development_DrawText:
 
+        CALL    Tilemap_TextBegin               ; also when hidden, so key H empties the tilemap
         LD      A,(Glue_TextOff)
         OR      A
         RET     NZ                              ; key H: text hidden
@@ -355,7 +354,7 @@ Development_DrawText_NoBack:
 ; (0..359, 0 = north, clockwise).
 ; ------------------------------------------------------------
 
-        ASSERT MESH_COLUMN_SHIFT == 2 && MESH_COLUMN_SPACING == 16, "Development_Compass_Offsets assumes MESH_COLUMN_SHIFT 2 and 16 pixel columns"
+        ASSERT MESH_COLUMN_SHIFT == 3 && MESH_COLUMN_SPACING == 16, "Development_Compass_Offsets assumes MESH_COLUMN_SHIFT 3 and 16 pixel columns"
 
 Development_DrawCompass:
 
@@ -382,7 +381,7 @@ Development_Compass_Label:
         JR      Z,Development_Compass_Abs
         NEG
 Development_Compass_Abs:
-        CP      49
+        CP      37
         JP      NC,Development_Compass_Next     ; outside the view
 
         LD      E,A
@@ -499,12 +498,11 @@ Development_Compass_Degrees:
 ; units away: 64 x tan(units x 360 / 256 degrees). (Beyond 48 units, 68
 ; degrees, a direction is outside the 320 pixel view.)
 Development_Compass_Offsets:
-        DEFB    0,2,3,5,6,8,9,11,13
-        DEFB    14,16,18,19,21,23,25,27,28
-        DEFB    30,32,34,36,38,41,43,45,47
-        DEFB    50,53,55,58,61,64,67,71,74
-        DEFB    78,82,86,91,96,101,107,113,120
-        DEFB    127,135,144,155
+        DEFB    0,3,6,9,13,16,19,22,25
+        DEFB    29,32,35,39,42,46,49,53,57
+        DEFB    61,64,68,73,77,81,86,90,95
+        DEFB    100,105,110,116,122,128,134,141,148
+        DEFB    156
 
 ; Names of the eight points, 3 bytes each, in bearing order (N = 0).
 Development_Compass_Names:
@@ -1077,6 +1075,8 @@ Development_Cos:
 
 
 ; (the start-up height check's results were here)
+        INCLUDE "system/glue_main.asm"             ; moved out of bank 5 (room for the tilemap)
+
 ; ------------------------------------------------------------
 ; Memory guard: everything must stay below the slot 5 window
 ; ------------------------------------------------------------
@@ -1108,9 +1108,20 @@ Development_Cos:
         ; INCLUDE "pi_glue.asm"                   ; the resident part of the Pi bridge (about 200 bytes)
         ; ENDIF
 GLUE_END:
-        ASSERT GLUE_END <= $5B00, "Glue code runs into the system variables at $5B00"
+TILE_MAP_START          EQU $5578       ; tile map rows 3..18 (40 bytes each), up to $57F7
+TILE_FONT               EQU $5800       ; the font: also the tile definitions (1 bit per pixel)
+        ASSERT GLUE_END <= TILE_MAP_START, "Glue code runs into the tile map"
         DISPLAY "Glue code ends at: ", /A, GLUE_END
-        DISPLAY "Glue bytes free below $5B00: ", /D, $5B00-GLUE_END
+        DISPLAY "Glue bytes free below the tile map: ", /D, TILE_MAP_START-GLUE_END
+
+        ORG TILE_FONT
+        IF FONT_USE_DOCKINGBAY
+        INCLUDE "Graphics/Fonts/font_dockingbay.asm"
+        ENDIF
+        IF FONT_USE_SPACEHIGHWAY
+        INCLUDE "Graphics/Fonts/font_spacehighway.asm"
+        ENDIF
+        ASSERT $ == $5B00, "One 768 byte font must fill $5800-$5AFF"
 
         IF PI_BRIDGE
         ORG $7958

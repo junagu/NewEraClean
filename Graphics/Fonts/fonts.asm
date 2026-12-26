@@ -125,7 +125,15 @@ Font_PrintChar:
         OR      A
         SBC     HL,DE
         JR      NC,Font_PrintChar_Error
+        ; Lines below the compass go to the tilemap (tilemap.asm), not into Layer 2.
+        LD      A,(Font_Y)
+        CP      TEXT_TILE_Y
         LD      A,B
+        JR      C,Font_PrintChar_Glyph
+        CALL    Tilemap_PutChar
+        JP      Font_PrintChar_Advance
+
+Font_PrintChar_Glyph:
 
         ; Glyph address = table + (ASCII - 32) * 8 (16-bit: up to 760).
         SUB     FONT_ASCII_FIRST
@@ -183,6 +191,8 @@ Font_PrintChar_Blank:
 Font_PrintChar_Done:
 
         CALL    Renderer3D_UnmapLayer2
+
+Font_PrintChar_Advance:
 
         ; X += 8 (at most 320, where nothing more fits on this line).
         LD      HL,(Font_X)
