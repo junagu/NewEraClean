@@ -26,7 +26,7 @@ Irq_Table:
 
 Irq_Frames:     DEFW    0                       ; frames since Irq_Install (wraps at 65536, 21.8 minutes)
 Irq_SaveSP:     DEFW    0
-Irq_StackBase:  DEFS    8                       ; the handler's own stack (it uses 4 bytes)
+Irq_StackBase:  DEFS    16                      ; the handler's own stack (it uses 4 bytes)
 Irq_StackTop:
 
 ; Switches to IM 2 with interrupts on. Call once, early. Clobbers AF, HL.
@@ -40,6 +40,37 @@ Irq_Install:
         EI
         RET
 
+; Rain. It lives here because the interrupt runs whatever is paged in. It writes the sprites through
+; NextRegs only, so it does not disturb a sprite upload through port $303B that it interrupts.
+RAIN_SPRITE     EQU     18                      ; first sprite and the pattern (0..17 = mini map)
+RAIN_COUNT      EQU     48
+RAIN_HEIGHT     EQU     192
+RAIN_SPEED      EQU     6                       ; lines per video frame
+
+Rain_On:        DEFB    0
+Rain_Y:
+        DEFB    151,119,63,42,159,188,153,78,128,133,51,73
+        DEFB    141,90,160,56,184,6,68,46,80,120,84,1
+        DEFB    176,20,146,103,19,8,28,175,169,104,111,166
+        DEFB    93,183,24,14,98,136,32,114,126,67,55,36
+
+; From Irq_Handler, which has saved AF and HL.
+Rain_Tick:
+        PUSH    BC
+        NEXTREG $34,RAIN_SPRITE
+        LD      HL,Rain_Y
+        LD      B,RAIN_COUNT
+.drop:  LD      A,(HL)
+        ADD     A,RAIN_SPEED
+        CP      RAIN_HEIGHT
+        JR      C,.store
+        SUB     RAIN_HEIGHT
+.store: LD      (HL),A
+        NEXTREG $76,A                           ; this sprite's y, then on to the next sprite
+        INC     HL
+        DJNZ    .drop
+        JP      Rain_Far
+
         ASSERT  $ <= $7F7F, "Irq_Install runs into the handler address"
         ORG     $7F7F
 Irq_Handler:
@@ -50,11 +81,39 @@ Irq_Handler:
         LD      HL,(Irq_Frames)
         INC     HL
         LD      (Irq_Frames),HL
+        LD      A,(Rain_On)
+        OR      A
+        CALL    NZ,Rain_Tick
         POP     HL
         POP     AF
         LD      SP,(Irq_SaveSP)
         EI
         RETI
+; The far layer of rain: shorter, fainter, slower. Entered from Rain_Tick, which has pushed BC.
+RAIN_FAR_SPEED  EQU     3                       ; lines per video frame
+
+Rain_Far:
+        NEXTREG $34,RAIN_SPRITE + RAIN_COUNT
+        LD      HL,Rain_FarY
+        LD      B,RAIN_COUNT
+.drop:  LD      A,(HL)
+        ADD     A,RAIN_FAR_SPEED
+        CP      RAIN_HEIGHT
+        JR      C,.store
+        SUB     RAIN_HEIGHT
+.store: LD      (HL),A
+        NEXTREG $76,A
+        INC     HL
+        DJNZ    .drop
+        POP     BC
+        RET
+
+Rain_FarY:
+        DEFB    16,188,84,39,146,88,182,122,99,158,161,117
+        DEFB    105,62,1,166,72,48,108,67,155,143,59,168
+        DEFB    186,130,124,172,71,177,30,132,150,15,113,44
+        DEFB    4,139,41,53,92,21,102,26,32,10,79,80
+
 Irq_End:
         ASSERT  Irq_Handler == IRQ_VEC * 257, "handler must sit at the address every table byte points to"
         ASSERT  Irq_Table / 256 == IRQ_TABLE_HI, "table is not on the page the I register names"
