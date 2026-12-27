@@ -29,6 +29,7 @@ RAIN_COLOUR             EQU     $B7             ; pale blue (RRRGGGBB)
 RAIN_CLEAR              EQU     $E3             ; sprite transparent colour
 
 Game_Keys:
+        CALL    Rain_Light
         CALL    Cloud_Key
         CALL    Cloud_Light
         LD      BC,$DFFE
@@ -47,25 +48,6 @@ Game_Keys:
         ; fall through
 
 Rain_Start:
-        LD      BC,$303B
-        LD      A,RAIN_SPRITE
-        OUT     (C),A                           ; selects pattern RAIN_SPRITE
-        LD      BC,$005B
-        LD      D,0                             ; D = pixel 0..255, row in the top nibble
-.pixel: LD      E,RAIN_CLEAR
-        LD      A,D
-        CP      10 * 16                         ; a streak in rows 0..9
-        JR      NC,.put
-        AND     15
-        CP      7                               ; column 7
-        JR      NZ,.put
-        BIT     4,D                             ; dotted: every other row
-        JR      NZ,.put
-        LD      E,RAIN_COLOUR
-.put:   OUT     (C),E
-        INC     D
-        JR      NZ,.pixel
-
         NEXTREG $34,RAIN_SPRITE
         LD      HL,Rain_X
         LD      DE,Rain_Y
@@ -98,23 +80,6 @@ RAIN_FAR_PATTERN        EQU     RAIN_SPRITE + 1
 
 ; Pattern and sprites of the far layer (from Rain_Start).
 Rain_FarStart:
-        LD      BC,$303B
-        LD      A,RAIN_FAR_PATTERN
-        OUT     (C),A
-        LD      BC,$005B
-        LD      D,0
-.pixel: LD      E,RAIN_CLEAR
-        LD      A,D
-        CP      4 * 16                          ; rows 0..3
-        JR      NC,.put
-        AND     15
-        CP      7
-        JR      NZ,.put
-        LD      E,RAIN_FAR_COLOUR
-.put:   OUT     (C),E
-        INC     D
-        JR      NZ,.pixel
-
         NEXTREG $34,RAIN_SPRITE + RAIN_COUNT
         LD      HL,Rain_FarX
         LD      DE,Rain_FarY
@@ -204,28 +169,11 @@ Cloud_Light:
         LD      A,(Cloud_On)
         OR      A
         RET     Z
-        LD      HL,(Glue_SunAlt)                ; signed tenths of a degree
-        LD      DE,900
-        ADD     HL,DE                           ; 0..1800
-        LD      B,4                             ; darkness: 4 = night
-        LD      DE,780                          ; below -12 degrees
-        OR      A
-        SBC     HL,DE
-        JR      C,.night
-        DEC     B
-        LD      DE,60                           ; below -6 (no carry after a SBC that did not borrow)
-        SBC     HL,DE
-        JR      C,.dark
-        DEC     B
-        SBC     HL,DE                           ; below 0
-        JR      C,.dark
-        DEC     B
-        LD      DE,80                           ; below 8
-        SBC     HL,DE
-        JR      C,.dark
-        DEC     B
-        JR      .dark
-.night: LD      A,(Glue_Moon)                   ; moonlight 0..32
+        CALL    Sun_Darkness
+        LD      A,B
+        CP      4
+        JR      NZ,.dark
+        LD      A,(Glue_Moon)                   ; moonlight 0..32
         CP      8
         JR      C,.dark
         DEC     B                               ; a moonlit night is one step lighter
@@ -394,6 +342,79 @@ Cloud_Next:
         DEFB    0
 Cloud_KeyPrev:
         DEFB    0
+
+; Out: B = darkness from the Sun's height, 0 = day .. 4 = night. Clobbers AF, DE, HL.
+Sun_Darkness:
+        LD      HL,(Glue_SunAlt)                ; signed tenths of a degree
+        LD      DE,900
+        ADD     HL,DE                           ; 0..1800
+        LD      B,4
+        LD      DE,780                          ; below -12 degrees
+        OR      A
+        SBC     HL,DE
+        RET     C
+        DEC     B
+        LD      DE,60                           ; below -6 (no carry after a SBC that did not borrow)
+        SBC     HL,DE
+        RET     C
+        DEC     B
+        SBC     HL,DE                           ; below 0
+        RET     C
+        DEC     B
+        LD      DE,80                           ; below 8
+        SBC     HL,DE
+        RET     C
+        DEC     B
+        RET
+
+; The rain's colour follows the Sun: redraws the two drop patterns when the darkness changes.
+Rain_Light:
+        CALL    Sun_Darkness
+        LD      A,(Rain_Dark)
+        CP      B
+        RET     Z
+        LD      A,B
+        LD      (Rain_Dark),A
+        LD      HL,Rain_NearRamp
+        ADD     HL,A
+        LD      E,(HL)                          ; E = colour
+        LD      A,RAIN_SPRITE                   ; near: 10 rows, dotted
+        LD      HL,$A010                        ; H = pixels used, L = row bit left out
+        CALL    Rain_Pattern
+        LD      A,(Rain_Dark)
+        LD      HL,Rain_FarRamp
+        ADD     HL,A
+        LD      E,(HL)
+        LD      A,RAIN_FAR_PATTERN              ; far: 4 rows, solid
+        LD      HL,$4000
+        ; fall through
+
+; A = pattern: a 1 pixel streak in column 7, colour E.
+Rain_Pattern:
+        LD      BC,$303B
+        OUT     (C),A
+        LD      BC,$005B
+        LD      D,0                             ; D = pixel 0..255, row in the top nibble
+.pixel: LD      A,D
+        CP      H
+        JR      NC,.clear
+        AND     L
+        JR      NZ,.clear
+        LD      A,D
+        AND     15
+        CP      7
+        JR      NZ,.clear
+        OUT     (C),E
+        JR      .next
+.clear: LD      A,RAIN_CLEAR
+        OUT     (C),A
+.next:  INC     D
+        JR      NZ,.pixel
+        RET
+
+Rain_NearRamp:  DEFB    $B7,$92,$6D,$25,$00     ; day .. night
+Rain_FarRamp:   DEFB    $92,$6D,$49,$25,$00
+Rain_Dark:      DEFB    $FF
 
 Game_KeyPrev:
         DEFB    0

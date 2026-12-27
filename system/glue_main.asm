@@ -705,7 +705,7 @@ Glue_Blend_Col:
         RLCA
         AND     7
         LD      E,A
-        CALL    Glue_Mix
+        CALL    Cloud_Mix
         RRCA
         RRCA
         RRCA
@@ -722,7 +722,7 @@ Glue_Blend_Col:
         RRCA
         AND     7
         LD      E,A
-        CALL    Glue_Mix
+        CALL    Cloud_Mix
         ADD     A,A
         ADD     A,A                             ; green << 2
         LD      E,A
@@ -746,7 +746,7 @@ Glue_Blend_Col:
         AND     1
         OR      E
         LD      E,A
-        CALL    Glue_Mix
+        CALL    Cloud_Mix
         LD      E,A                             ; blue, 0..7
         SRL     A
         LD      D,A

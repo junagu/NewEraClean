@@ -657,9 +657,50 @@ Game_Idle:
         CALL    Game_Map
         RET     NZ
         CALL    Game_Keys
-        JP      MMU_RestorePage
+        CALL    MMU_RestorePage
+        JP      Cloud_Relight
 
 Cloud_On:       DEFB    0               ; 1 = overcast (system/game.asm)
+
+; Cloud dims the land: Glue_BlendBlock mixes each colour channel (0..7) through Cloud_Mix.
+Cloud_Mix:                              ; as Glue_Mix, then looked up in the row for the cloud level
+        CALL    Glue_Mix
+        PUSH    HL
+        LD      HL,(Dim_Row)
+        ADD     HL,A
+        LD      A,(HL)
+        POP     HL
+        RET
+
+; When the cloud level has changed: pick the row and write the land colours again.
+; Not for the game page to call: the palette routines map slot 1.
+Cloud_Relight:
+        LD      A,(Cloud_On)
+        LD      HL,Dim_Level
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        OR      A
+        JR      Z,.row
+        SUB     2                       ; levels 3, 4, 5 = rows 1, 2, 3
+.row:   ADD     A,A
+        ADD     A,A
+        ADD     A,A
+        LD      HL,Dim_Rows
+        ADD     HL,A
+        LD      (Dim_Row),HL
+        LD      A,$FF
+        LD      (Glue_LightKey),A
+        LD      (Glue_LineKey),A
+        CALL    Palette_SunUpdate
+        JP      Palette_LineUpdate
+
+Dim_Level:      DEFB    0
+Dim_Row:        DEFW    Dim_Rows
+Dim_Rows:       DEFB    0,1,2,3,4,5,6,7         ; clear
+                DEFB    0,1,2,2,3,4,5,6         ; overcast
+                DEFB    0,1,1,2,3,3,4,5         ; drizzle
+                DEFB    0,0,1,2,2,3,3,4         ; storm
 
 Development_Game_Failure:
         LD      A,5                             ; cyan border = no game page
