@@ -48,28 +48,67 @@ RAIN_HEIGHT     EQU     192
 RAIN_SPEED      EQU     6                       ; lines per video frame
 
 Rain_On:        DEFB    0
-Rain_Y:
-        DEFB    151,119,63,42,159,188,153,78,128,133,51,73
-        DEFB    141,90,160,56,184,6,68,46,80,120,84,1
-        DEFB    176,20,146,103,19,8,28,175,169,104,111,166
-        DEFB    93,183,24,14,98,136,32,114,126,67,55,36
+Rain_Phase:     DEFB    0                       ; y of the first near drop
+Rain_FarPhase:  DEFB    0                       ; ... and of the first far one
+RAIN_FAR_SPEED  EQU     3                       ; far layer, lines per video frame
 
-; From Irq_Handler, which has saved AF and HL.
+; From Irq_Handler (which has saved AF and HL) and from Rain_Start (under DI).
+; A drop's position is worked out from the phase and its number, so there are no tables:
+; x = its own start + y * slope / 256, mirrored to lean the other way.
 Rain_Tick:
         PUSH    BC
+        PUSH    DE
         NEXTREG $34,RAIN_SPRITE
-        LD      HL,Rain_Y
-        LD      B,RAIN_COUNT
-.drop:  LD      A,(HL)
-        ADD     A,RAIN_SPEED
+        LD      HL,Rain_Phase
+        LD      E,31                            ; x of the first drop
+        LD      A,RAIN_SPEED
+        CALL    Rain_Layer
+        NEXTREG $34,RAIN_SPRITE + RAIN_COUNT
+        LD      HL,Rain_FarPhase
+        LD      E,151
+        LD      A,RAIN_FAR_SPEED
+        CALL    Rain_Layer
+        POP     DE
+        POP     BC
+        RET
+
+; In: A = speed, HL = phase, E = x start. The first sprite is already selected.
+Rain_Layer:
+        ADD     A,(HL)
         CP      RAIN_HEIGHT
-        JR      C,.store
+        JR      C,Rain_Store
         SUB     RAIN_HEIGHT
-.store: LD      (HL),A
-        NEXTREG $76,A                           ; this sprite's y, then on to the next sprite
-        INC     HL
-        DJNZ    .drop
-        JP      Rain_Far
+Rain_Store:
+        LD      (HL),A
+        LD      L,A                             ; L = y
+        LD      H,E                             ; H = x before the lean
+        LD      BC,RAIN_COUNT * 256 + 97        ; B = drops, C = x step
+Rain_Drop:
+        LD      D,L
+Rain_SetSlope:
+        LD      E,0                             ; patched by Wind_Apply
+        MUL     D,E
+        LD      A,D
+        ADD     A,H
+Rain_SetMirror:
+        XOR     0                               ; patched: $FF = lean left
+        NEXTREG $35,A                           ; x
+        LD      A,L
+        NEXTREG $76,A                           ; y, then on to the next sprite
+        ADD     A,53                            ; next drop's y
+        CP      RAIN_HEIGHT
+        JR      C,Rain_Next
+        SUB     RAIN_HEIGHT
+Rain_Next:
+        LD      L,A
+        LD      A,H
+        ADD     A,C
+        LD      H,A
+        LD      A,C
+        ADD     A,38
+        LD      C,A
+        DJNZ    Rain_Drop
+        RET
 
         ASSERT  $ <= $7F7F, "Irq_Install runs into the handler address"
         ORG     $7F7F
@@ -89,31 +128,6 @@ Irq_Handler:
         LD      SP,(Irq_SaveSP)
         EI
         RETI
-; The far layer of rain: shorter, fainter, slower. Entered from Rain_Tick, which has pushed BC.
-RAIN_FAR_SPEED  EQU     3                       ; lines per video frame
-
-Rain_Far:
-        NEXTREG $34,RAIN_SPRITE + RAIN_COUNT
-        LD      HL,Rain_FarY
-        LD      B,RAIN_COUNT
-.drop:  LD      A,(HL)
-        ADD     A,RAIN_FAR_SPEED
-        CP      RAIN_HEIGHT
-        JR      C,.store
-        SUB     RAIN_HEIGHT
-.store: LD      (HL),A
-        NEXTREG $76,A
-        INC     HL
-        DJNZ    .drop
-        POP     BC
-        RET
-
-Rain_FarY:
-        DEFB    16,188,84,39,146,88,182,122,99,158,161,117
-        DEFB    105,62,1,166,72,48,108,67,155,143,59,168
-        DEFB    186,130,124,172,71,177,30,132,150,15,113,44
-        DEFB    4,139,41,53,92,21,102,26,32,10,79,80
-
 Irq_End:
         ASSERT  Irq_Handler == IRQ_VEC * 257, "handler must sit at the address every table byte points to"
         ASSERT  Irq_Table / 256 == IRQ_TABLE_HI, "table is not on the page the I register names"

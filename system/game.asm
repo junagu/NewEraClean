@@ -29,8 +29,11 @@ RAIN_COLOUR             EQU     $B7             ; pale blue (RRRGGGBB)
 RAIN_CLEAR              EQU     $E3             ; sprite transparent colour
 
 Game_Keys:
+        CALL    Wind_Keys
+        CALL    Wind_Apply
         CALL    Rain_Light
         CALL    Cloud_Key
+        CALL    Weather_Step
         CALL    Cloud_Light
         LD      BC,$DFFE
         IN      A,(C)
@@ -48,22 +51,20 @@ Game_Keys:
         ; fall through
 
 Rain_Start:
+        DI                                      ; the interrupt selects sprites too
         NEXTREG $34,RAIN_SPRITE
-        LD      HL,Rain_X
-        LD      DE,Rain_Y
         LD      B,RAIN_COUNT
-.drop:  LD      A,(HL)
-        NEXTREG $35,A                           ; x
-        LD      A,(DE)
-        NEXTREG $36,A                           ; y
-        NEXTREG $37,0
+.near:  NEXTREG $37,0
         NEXTREG $78,$80 | RAIN_SPRITE           ; visible, pattern; on to the next sprite
-        INC     HL
-        INC     DE
-        DJNZ    .drop
-        CALL    Rain_FarStart
+        DJNZ    .near
+        LD      B,RAIN_COUNT
+.far:   NEXTREG $37,0
+        NEXTREG $78,$80 | RAIN_FAR_PATTERN
+        DJNZ    .far
+        CALL    Rain_Tick                       ; place them
         LD      A,1
         LD      (Rain_On),A
+        EI
         RET
 
 Rain_Stop:
@@ -78,28 +79,6 @@ Rain_Stop:
 RAIN_FAR_COLOUR         EQU     $92             ; grey
 RAIN_FAR_PATTERN        EQU     RAIN_SPRITE + 1
 
-; Pattern and sprites of the far layer (from Rain_Start).
-Rain_FarStart:
-        NEXTREG $34,RAIN_SPRITE + RAIN_COUNT
-        LD      HL,Rain_FarX
-        LD      DE,Rain_FarY
-        LD      B,RAIN_COUNT
-.drop:  LD      A,(HL)
-        NEXTREG $35,A
-        LD      A,(DE)
-        NEXTREG $36,A
-        NEXTREG $37,0
-        NEXTREG $78,$80 | RAIN_FAR_PATTERN
-        INC     HL
-        INC     DE
-        DJNZ    .drop
-        RET
-
-Rain_FarX:
-        DEFB    31,205,29,197,157,238,105,186,215,233,227,138
-        DEFB    20,73,37,94,132,44,46,179,105,194,60,8
-        DEFB    128,162,14,89,175,215,121,69,206,75,183,16
-        DEFB    169,224,151,57,84,54,118,3,115,148,144,98
 ; ------------------------------------------------------------
 ; Overcast: ENTER (half-row $BFFE, bit 0) turns it on and off, once per press.
 ; ------------------------------------------------------------
@@ -114,16 +93,31 @@ Cloud_Key:
         LD      (HL),A
         OR      A
         RET     Z                               ; released
-        ; levels: 0 clear, 3 overcast, 4 drizzle, 5 storm (1 and 2, the patchy ones, are still to do)
+        ; ENTER steps: clear, overcast (3), drizzle (4), storm (5), automatic weather
+        LD      A,(Weather_Auto)
+        OR      A
+        JR      Z,Cloud_Manual
+        XOR     A
+        LD      (Weather_Auto),A
+        LD      A,(Cloud_On)
+        OR      A
+        RET     Z                               ; the sky is clear already
+        XOR     A
+        JR      Cloud_SetLevel
+Cloud_Manual:
         LD      A,(Cloud_On)
         INC     A
         CP      1
-        JR      NZ,.upper
+        JR      NZ,Cloud_Upper
         LD      A,3
-.upper: CP      6
+Cloud_Upper:
+        CP      6
         JR      C,Cloud_SetLevel
-        XOR     A
-        ; fall through
+        LD      HL,$FFFF
+        LD      (Weather_Period),HL             ; work it out afresh
+        LD      A,1
+        LD      (Weather_Auto),A
+        RET
 
 ; In: A = level. The rain is stopped first: the interrupt and this code both select sprites with NextReg $34.
 Cloud_SetLevel:
@@ -343,6 +337,125 @@ Cloud_Next:
 Cloud_KeyPrev:
         DEFB    0
 
+; ------------------------------------------------------------
+; Automatic weather. A period is 64 game minutes. Every 16 periods a new chain starts, seeded by
+; the clock alone, so a given date and time always has the same weather.
+; Types: 0 clear, 1 overcast, 2 drizzle, 3 storm.
+; ------------------------------------------------------------
+Weather_Step:
+        LD      A,(Weather_Auto)
+        OR      A
+        RET     Z
+        LD      HL,(T_STATE)                    ; minutes
+        LD      A,(T_STATE + 2)
+        ADD     HL,HL
+        RLA
+        ADD     HL,HL
+        RLA
+        LD      L,H
+        LD      H,A                             ; HL = minutes / 64
+        LD      DE,(Weather_Period)
+        OR      A
+        SBC     HL,DE
+        ADD     HL,DE
+        RET     Z
+        LD      (Weather_Period),HL
+        LD      A,L
+        AND     15
+        LD      B,A                             ; B = steps along this chain
+        LD      A,L
+        AND     $F0
+        XOR     $C3
+        LD      L,A
+        LD      A,H
+        XOR     $A5
+        LD      H,A
+        SET     0,L                             ; the generator must not start at 0
+        CALL    Weather_Random
+        CALL    Weather_Random
+        CALL    Weather_Random
+        LD      A,H
+        AND     3
+        LD      C,A                             ; C = type
+        LD      A,L
+        AND     15
+        LD      E,A                             ; E = wind direction
+        INC     B
+        JR      Weather_Test
+Weather_Chain:
+        CALL    Weather_Random
+        LD      A,H
+        RLCA
+        RLCA
+        AND     3
+        LD      D,A                             ; which of the four choices
+        LD      A,C
+        ADD     A,A
+        ADD     A,A
+        ADD     A,D
+        PUSH    HL
+        LD      HL,Weather_Next
+        ADD     HL,A
+        LD      C,(HL)
+        POP     HL
+        LD      A,L
+        AND     3                               ; 0 backs, 3 veers, else steady
+        JR      NZ,Weather_Veer
+        DEC     E
+Weather_Veer:
+        CP      3
+        JR      NZ,Weather_Test
+        INC     E
+Weather_Test:
+        DJNZ    Weather_Chain
+        LD      A,E
+        AND     15
+        LD      (Wind_Dir),A
+        LD      A,H
+        AND     1
+        LD      E,A
+        LD      A,C
+        ADD     A,A                             ; two bytes a type: level, least wind
+        LD      HL,Weather_Types
+        ADD     HL,A
+        LD      D,(HL)                          ; D = cloud level
+        INC     HL
+        LD      A,(HL)
+        ADD     A,E
+        LD      (Wind_Strength),A
+        LD      A,(Cloud_On)
+        CP      D
+        RET     Z
+        LD      A,D
+        JP      Cloud_SetLevel
+
+; 16-bit xorshift. In and out: HL (never 0). Clobbers AF.
+Weather_Random:
+        LD      A,H
+        RRA
+        LD      A,L
+        RRA
+        XOR     H
+        LD      H,A
+        LD      A,L
+        RRA
+        LD      A,H
+        RRA
+        XOR     L
+        LD      L,A
+        XOR     H
+        LD      H,A
+        RET
+
+Weather_Next:                                   ; four equal choices from each type
+        DEFB    0,0,0,1
+        DEFB    0,1,1,2
+        DEFB    1,1,2,3
+        DEFB    1,2,2,3
+Weather_Types:  DEFB    0,0, 3,1, 4,1, 5,2      ; level, least wind (the most is one more)
+Weather_Auto:   DEFB    0
+Weather_Period: DEFW    $FFFF
+
 ; Out: B = darkness from the Sun's height, 0 = day .. 4 = night. Clobbers AF, DE, HL.
 Sun_Darkness:
         LD      HL,(Glue_SunAlt)                ; signed tenths of a degree
@@ -389,7 +502,7 @@ Rain_Light:
         LD      HL,$4000
         ; fall through
 
-; A = pattern: a 1 pixel streak in column 7, colour E.
+; A = pattern: a 1 pixel streak, leaning with the wind, colour E.
 Rain_Pattern:
         LD      BC,$303B
         OUT     (C),A
@@ -400,9 +513,23 @@ Rain_Pattern:
         JR      NC,.clear
         AND     L
         JR      NZ,.clear
+        PUSH    DE
         LD      A,D
+        SWAPNIB
         AND     15
-        CP      7
+        LD      D,A                             ; row
+        LD      A,(Rain_SetSlope + 1)
+        LD      E,A
+        MUL     D,E
+        LD      A,(Rain_SetMirror + 1)
+        AND     15
+        LD      E,A
+        LD      A,D
+        ADD     A,4
+        XOR     E                               ; the streak's column in this row
+        POP     DE
+        XOR     D
+        AND     15
         JR      NZ,.clear
         OUT     (C),E
         JR      .next
@@ -418,8 +545,96 @@ Rain_Dark:      DEFB    $FF
 
 Game_KeyPrev:
         DEFB    0
-Rain_X:
-        DEFB    103,127,218,196,183,191,229,174,111,33,0,108
-        DEFB    48,81,59,93,21,13,118,208,163,205,60,176
-        DEFB    41,19,157,145,66,74,77,96,147,121,211,155
-        DEFB    136,236,188,170,222,130,52,8,38,233,89,26
+; ------------------------------------------------------------
+; Wind. Direction is where it comes FROM, in 16ths of a turn (0 = north, 4 = east).
+; Keys (half-row $EFFE): 9 veers it one step, 8 steps the strength 0..3.
+; ------------------------------------------------------------
+Wind_Keys:
+        LD      BC,$EFFE
+        IN      A,(C)
+        CPL
+        AND     %00000110
+        LD      HL,Wind_KeyPrev
+        LD      B,(HL)
+        LD      (HL),A
+        LD      C,A
+        LD      A,B
+        CPL
+        AND     C                               ; newly pressed
+        RET     Z
+        BIT     1,A                             ; 9
+        JR      Z,Wind_Key8
+        LD      HL,Wind_Dir
+        INC     (HL)
+        RES     4,(HL)                          ; 0..15
+Wind_Key8:
+        BIT     2,A                             ; 8
+        RET     Z
+        LD      HL,Wind_Strength
+        INC     (HL)
+        RES     2,(HL)                          ; 0..3
+        RET
+
+; The lean seen on screen is the crosswind: it changes with the wind and with the heading.
+Wind_Apply:
+        LD      A,(Renderer3D_Camera_Angle)
+        LD      B,A
+        LD      A,(Wind_Dir)
+        SWAPNIB                                 ; x16 = angle units
+        SUB     B
+        ADD     A,8
+        SWAPNIB
+        AND     15                              ; 0 = head on, 4 = from the right, 12 = from the left
+        LD      C,A
+        AND     7
+        CP      5
+        JR      C,Wind_Quarter
+        NEG
+        ADD     A,8                             ; 5,6,7 -> 3,2,1
+Wind_Quarter:
+        LD      E,A
+        LD      A,(Wind_Strength)
+        LD      D,A
+        ADD     A,A
+        ADD     A,A
+        ADD     A,D                             ; x5
+        ADD     A,E
+        LD      HL,Wind_Table
+        ADD     HL,A
+        LD      A,(HL)                          ; lean 0..3
+        OR      A
+        JR      Z,Wind_Store
+        BIT     3,C
+        JR      NZ,Wind_Store
+        SET     7,A                             ; from the right: the rain goes left
+Wind_Store:
+        LD      HL,Wind_Lean
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        LD      B,A
+        AND     3
+        LD      HL,Wind_Slopes
+        ADD     HL,A
+        LD      A,(HL)
+        LD      (Rain_SetSlope + 1),A
+        LD      A,B
+        RLCA
+        AND     1
+        NEG                                     ; 0 or $FF
+        LD      (Rain_SetMirror + 1),A
+        LD      A,$FF
+        LD      (Rain_Dark),A                   ; redraw the streaks
+        RET
+
+Wind_Table:                                     ; strength 0..3, by angle off the nose 0..4
+        DEFB    0,0,0,0,0
+        DEFB    0,0,1,1,1
+        DEFB    0,1,1,2,2
+        DEFB    0,1,2,3,3
+Wind_Slopes:    DEFB    0,32,64,128             ; x per line of fall, in 256ths
+Wind_Dir:       DEFB    12                      ; west
+Wind_Strength:  DEFB    2
+Wind_Lean:      DEFB    $7F                     ; none yet
+Wind_KeyPrev:   DEFB    0
+
