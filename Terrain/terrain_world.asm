@@ -2782,6 +2782,8 @@ Terrain_SessionEI:      DEFB    0               ; 1 if interrupts were on
 Terrain_SavedPage:      DEFB    0               ; slot 6's page before the session
 Terrain_CurrentPage:    DEFB    $FF             ; page the session has mapped
 
+        INCLUDE "system/pad_terrain.asm"
+Terrain_TabPad:
 ; Lookup tables, 256-byte aligned (200 entries used each).
         ALIGN   256
 Terrain_XSlotTab:       DEFS    256,0
@@ -2790,3 +2792,4 @@ Terrain_YSlotTab:       DEFS    256,0
 Terrain_YHiTab:         DEFS    256,0
 Terrain_YLoTab:         DEFS    256,0
 Terrain_ModuleEnd:
+        DISPLAY "Alignment padding before the terrain tables (bytes): ", Terrain_XSlotTab - Terrain_TabPad

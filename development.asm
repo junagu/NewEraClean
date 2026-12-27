@@ -577,52 +577,6 @@ Development_Compass_Degrees:
         POP     HL
         JP      Font_PrintNumber
 
-; Offset from the view centre, in pixels, of a direction 0..48 angle
-; units away: 64 x tan(units x 360 / 256 degrees). (Beyond 48 units, 68
-; degrees, a direction is outside the 320 pixel view.)
-Development_Compass_Offsets:
-        DEFB    0,3,6,9,13,16,19,22,25
-        DEFB    29,32,35,39,42,46,49,53,57
-        DEFB    61,64,68,73,77,81,86,90,95
-        DEFB    100,105,110,116,122,128,134,141,148
-        DEFB    156
-
-; Names of the eight points, 3 bytes each, in bearing order (N = 0).
-Development_Compass_Names:
-        DEFB    "N",0,0
-        DEFB    "NE",0
-        DEFB    "E",0,0
-        DEFB    "SE",0
-        DEFB    "S",0,0
-        DEFB    "SW",0
-        DEFB    "W",0,0
-        DEFB    "NW",0
-
-Development_Compass_Index:
-        DEFB    0
-
-        IF DEBUG_TEXT
-Development_Text_Height:
-        DEFB    "Height ",0
-Development_Text_Metres:
-        DEFB    " m",0
-Development_Text_Tile:
-        DEFB    "Grid ",0
-Development_Text_Place:
-        DEFB    "Jump ",0
-Development_Text_Back:
-        DEFB    "Back ",0
-Development_Text_None:
-        DEFB    "--",0
-Development_Text_Light:
-        DEFB    "Light ",0
-Development_Text_Phases:
-        DEFB    "Dawn ",0
-        DEFB    "Day  ",0
-        DEFB    "Dusk ",0
-        DEFB    "Night",0
-        ENDIF
-
 ; The mini map (system/minimap.asm) is in page 44.
 Minimap_Frame:
         CALL    Palette_MapData
@@ -696,11 +650,6 @@ Cloud_Relight:
 
 Dim_Level:      DEFB    0
 Dim_Row:        DEFW    Dim_Rows
-Dim_Rows:       DEFB    0,1,2,3,4,5,6,7         ; clear
-                DEFB    0,1,2,2,3,4,5,6         ; overcast
-                DEFB    0,1,1,2,3,3,4,5         ; drizzle
-                DEFB    0,0,1,2,2,3,3,4         ; storm
-
 Development_Game_Failure:
         LD      A,5                             ; cyan border = no game page
         OUT     ($FE),A

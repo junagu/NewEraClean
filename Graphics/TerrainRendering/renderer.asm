@@ -3244,14 +3244,6 @@ Renderer3D_Mesh_Top:
         DEFS    64,0
 
         IF MESH_GRADIENT
-; The colour (level * 32 + band) at the current top of each column of the bank, recorded on every
-; fill; valid wherever Renderer3D_Mesh_Top is not 255. Page-aligned: the address is TopC high, column.
-Renderer3D_Mesh_TopC_Pad:
-        ALIGN   256
-Renderer3D_Mesh_TopC:
-        DEFS    64,0
-        DISPLAY "Alignment padding before TopC (bytes): ", Renderer3D_Mesh_TopC - Renderer3D_Mesh_TopC_Pad
-
 ; Renderer3D_Mesh_FillGradient work area.
 Renderer3D_Mesh_GC0:    DEFB    0               ; the colour at the old top
 Renderer3D_Mesh_GB1:    DEFB    0               ; the new band
@@ -3292,3 +3284,16 @@ Renderer3D_ScreenY_Above:
 ; Full signed 16-bit projected screen Y.
 Renderer3D_Project_ScreenY16:
         DW      0
+
+        INCLUDE "system/pad_topc.asm"
+
+        IF MESH_GRADIENT
+; The colour (level * 32 + band) at the current top of each column of the bank, recorded on every
+; fill; valid wherever Renderer3D_Mesh_Top is not 255. Page-aligned: the address is TopC high, column.
+Renderer3D_Mesh_TopC_Pad:
+        ALIGN   256
+Renderer3D_Mesh_TopC:
+        DEFS    64,0
+        DISPLAY "Alignment padding before TopC (bytes): ", Renderer3D_Mesh_TopC - Renderer3D_Mesh_TopC_Pad
+
+        ENDIF
