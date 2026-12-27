@@ -55,7 +55,7 @@ Tilemap_Init:
         LD      A,$15                           ; layer order: sprites, ULA + tilemap, Layer 2
         CALL    Tilemap_ReadReg
         AND     %11100011
-        OR      %00001000
+        OR      %00010000
         NEXTREG $15,A
         RET
 

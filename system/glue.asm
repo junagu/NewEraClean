@@ -590,6 +590,9 @@ GLUE_SUN_COLOUR         EQU     $EC             ; palette entry for the Sun (fre
 GLUE_DISC_R             EQU     7               ; Sun radius in pixels (much larger than the real 0.27 degree)
 
 Glue_DrawSky:
+        LD      A,(Cloud_On)
+        CP      3
+        RET     NC                              ; cloud: no Sun, Moon or stars
         CALL    Glue_SkyColours
         CALL    Glue_StarFade                   ; the star colours follow the twilight (palette only)
         CALL    Glue_DrawStars                  ; the stars first: the Moon and the Sun cover them

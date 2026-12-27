@@ -30,6 +30,7 @@ RAIN_CLEAR              EQU     $E3             ; sprite transparent colour
 
 Game_Keys:
         CALL    Cloud_Key
+        CALL    Cloud_Light
         LD      BC,$DFFE
         IN      A,(C)
         CPL
@@ -148,25 +149,131 @@ Cloud_Key:
         LD      (HL),A
         OR      A
         RET     Z                               ; released
+        ; levels: 0 clear, 3 overcast, 4 drizzle, 5 storm (1 and 2, the patchy ones, are still to do)
         LD      A,(Cloud_On)
-        OR      A
-        JR      NZ,Cloud_Stop
+        INC     A
+        CP      1
+        JR      NZ,.upper
+        LD      A,3
+.upper: CP      6
+        JR      C,Cloud_SetLevel
+        XOR     A
         ; fall through
 
+; In: A = level. The rain is stopped first: the interrupt and this code both select sprites with NextReg $34.
+Cloud_SetLevel:
+        LD      (Cloud_Next),A
+        CALL    Rain_Stop
+        LD      A,(Cloud_Next)
+        OR      A
+        JP      Z,Cloud_Stop
+        LD      HL,Cloud_On
+        LD      B,(HL)
+        LD      (HL),A
+        LD      A,B
+        OR      A
+        CALL    Z,Cloud_Start                   ; from a clear sky
+        LD      A,$80
+        LD      (Cloud_Shade),A                 ; no such shade: load the copper again
+        CALL    Cloud_Light
+        NEXTREG $62,%11000000                   ; run, restarting every frame
+        LD      A,(Cloud_On)
+        CP      4
+        RET     C                               ; overcast: dry
+        CALL    Rain_Start
+        LD      A,(Cloud_On)
+        CP      5
+        RET     NC                              ; storm: both layers
+        DI                                      ; drizzle: the far layer only
+        NEXTREG $34,RAIN_SPRITE
+        LD      B,RAIN_COUNT
+.hide:  NEXTREG $78,0
+        DJNZ    .hide
+        EI
+        RET
+
 Cloud_Start:
+        CALL    Mask_Show
+        CALL    Cloud_ClearSky
         LD      A,1
-        LD      (Cloud_On),A                    ; glue now leaves the sky colours alone
-        NEXTREG $62,0                           ; copper stopped while it is loaded
+        LD      (Development_Redraw),A          ; redraw without the Sun, Moon and stars
+        RET
+
+; Loads the copper list again if the shade has changed: (6 - level) less the darkness, -3..3.
+Cloud_Light:
+        LD      A,(Cloud_On)
+        OR      A
+        RET     Z
+        LD      HL,(Glue_SunAlt)                ; signed tenths of a degree
+        LD      DE,900
+        ADD     HL,DE                           ; 0..1800
+        LD      B,4                             ; darkness: 4 = night
+        LD      DE,780                          ; below -12 degrees
+        OR      A
+        SBC     HL,DE
+        JR      C,.night
+        DEC     B
+        LD      DE,60                           ; below -6 (no carry after a SBC that did not borrow)
+        SBC     HL,DE
+        JR      C,.dark
+        DEC     B
+        SBC     HL,DE                           ; below 0
+        JR      C,.dark
+        DEC     B
+        LD      DE,80                           ; below 8
+        SBC     HL,DE
+        JR      C,.dark
+        DEC     B
+        JR      .dark
+.night: LD      A,(Glue_Moon)                   ; moonlight 0..32
+        CP      8
+        JR      C,.dark
+        DEC     B                               ; a moonlit night is one step lighter
+.dark:  LD      A,6
+        LD      HL,Cloud_On
+        SUB     (HL)
+        SUB     B
+        LD      HL,Cloud_Shade
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        LD      C,A                             ; C = shade
         NEXTREG $61,0
-        LD      HL,Cloud_List
-        LD      B,Cloud_ListEnd - Cloud_List
-.load:  LD      A,(HL)
+        LD      HL,Cloud_Bands
+        LD      B,CLOUD_BAND_COUNT
+.band:  NEXTREG $60,$D0                         ; WAIT, at the right hand end of line ...
+        LD      A,(HL)
+        NEXTREG $60,A                           ; ... this one
+        INC     HL
+        NEXTREG $60,$4A                         ; MOVE to the fallback colour
+        LD      A,(HL)
+        ADD     A,C
+        CALL    Cloud_Colour
         NEXTREG $60,A
         INC     HL
-        DJNZ    .load
-        NEXTREG $4A,CLOUD_TOP
-        NEXTREG $62,%11000000                   ; run, restarting every frame
-        ; fall through
+        DJNZ    .band
+        NEXTREG $60,$FF                         ; wait for ever (until the next frame)
+        NEXTREG $60,$FF
+        LD      A,C
+        CALL    Cloud_Colour
+        NEXTREG $4A,A                           ; the top of the screen
+        RET
+
+; In: A = signed ramp index. Out: A = colour. Keeps BC and HL.
+Cloud_Colour:
+        BIT     7,A
+        JR      Z,.positive
+        XOR     A
+.positive:
+        CP      7
+        JR      C,.ok
+        LD      A,6
+.ok:    PUSH    HL
+        LD      HL,Cloud_Ramp
+        ADD     HL,A
+        LD      A,(HL)
+        POP     HL
+        RET
 
 ; Makes the sky bands ($F0-$F9) and the Sun and Moon ($EC, $ED) transparent in the first Layer 2 palette.
 Cloud_ClearSky:
@@ -200,7 +307,9 @@ Cloud_ReadReg:
 
 Cloud_Stop:
         NEXTREG $62,0
-        NEXTREG $4A,$E3                         ; the reset value
+        LD      A,(Cloud_OldFallback)
+        NEXTREG $4A,A
+        CALL    Mask_Hide
         XOR     A
         LD      (Cloud_On),A
         LD      (Glue_SkyReady),A               ; rewrite the Sun and Moon colours
@@ -210,25 +319,81 @@ Cloud_Stop:
         LD      (Development_Redraw),A
         RET
 
-CLOUD_TOP               EQU     $6D
+; ------------------------------------------------------------
+; Mask: Layer 2 is clipped to the 256 x 208 view, so outside it the fallback colour shows, which the
+; copper is changing. Seven 16 x 16 black sprites at 4x cover the panel below the mini map and the
+; bottom strip. Sprites numbered above MASK_SPRITE + 6 draw on top of them.
+; ------------------------------------------------------------
+MASK_SPRITE             EQU     114             ; first sprite (0..113 = mini map and rain)
+MASK_PATTERN            EQU     20
+MASK_COUNT              EQU     7
+
+Mask_Show:
+        LD      A,$4A
+        CALL    Cloud_ReadReg
+        LD      (Cloud_OldFallback),A           ; put back by Cloud_Stop
+        LD      BC,$303B
+        LD      A,MASK_PATTERN
+        OUT     (C),A
+        LD      BC,$005B
+        XOR     A                               ; black
+        LD      D,A
+.pixel: OUT     (C),A
+        DEC     D
+        JR      NZ,.pixel
+        NEXTREG $34,MASK_SPRITE
+        LD      HL,Mask_List
+        LD      B,MASK_COUNT
+.next:  LD      A,(HL)
+        NEXTREG $35,A                           ; x
+        INC     HL
+        LD      A,(HL)
+        NEXTREG $36,A                           ; y
+        INC     HL
+        LD      A,(HL)
+        NEXTREG $37,A                           ; x bit 8
+        INC     HL
+        NEXTREG $38,$C0 | MASK_PATTERN          ; visible, with a fifth attribute byte
+        NEXTREG $79,$14                         ; 4x wide, 4x high; on to the next sprite
+        DJNZ    .next
+        RET
+
+Mask_Hide:
+        NEXTREG $34,MASK_SPRITE
+        LD      B,MASK_COUNT
+.next:  NEXTREG $78,0
+        DJNZ    .next
+        RET
+
+Mask_List:                                      ; x low, y, x bit 8
+        DEFB    0,64,1, 0,128,1, 0,192,1                ; right panel, x = 256
+        DEFB    0,208,0, 64,208,0, 128,208,0, 192,208,0 ; bottom strip
+Cloud_OldFallback:
+        DEFB    0
+
+CLOUD_BAND_COUNT        EQU     13
+Cloud_Bands:                                    ; line, ramp step
+        DEFB    0,0
+        DEFB    14,1
+        DEFB    18,0
+        DEFB    26,1
+        DEFB    44,2
+        DEFB    47,1
+        DEFB    58,2
+        DEFB    61,1
+        DEFB    66,2
+        DEFB    92,3
+        DEFB    95,2
+        DEFB    103,3
+        DEFB    240,0
+Cloud_Ramp:                                     ; dark to light (RRRGGGBB)
+        DEFB    $00,$25,$49,$6D,$92,$B6,$DB
+Cloud_Shade:
+        DEFB    0
+Cloud_Next:
+        DEFB    0
 Cloud_KeyPrev:
         DEFB    0
-Cloud_List:
-        DEFB    $D0,$00,$4A,$6D
-        DEFB    $D0,$0E,$4A,$92
-        DEFB    $D0,$12,$4A,$6D
-        DEFB    $D0,$1A,$4A,$92
-        DEFB    $D0,$2C,$4A,$B6
-        DEFB    $D0,$2F,$4A,$92
-        DEFB    $D0,$3A,$4A,$B6
-        DEFB    $D0,$3D,$4A,$92
-        DEFB    $D0,$42,$4A,$B6
-        DEFB    $D0,$5C,$4A,$DB
-        DEFB    $D0,$5F,$4A,$B6
-        DEFB    $D0,$67,$4A,$DB
-        DEFB    $D0,$F0,$4A,$6D
-        DEFB    $FF,$FF                         ; wait for ever (until the next frame)
-Cloud_ListEnd:
 
 Game_KeyPrev:
         DEFB    0
