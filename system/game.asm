@@ -29,6 +29,7 @@ RAIN_COLOUR             EQU     $B7             ; pale blue (RRRGGGBB)
 RAIN_CLEAR              EQU     $E3             ; sprite transparent colour
 
 Game_Keys:
+        CALL    Cloud_Key
         LD      BC,$DFFE
         IN      A,(C)
         CPL
@@ -133,6 +134,102 @@ Rain_FarX:
         DEFB    20,73,37,94,132,44,46,179,105,194,60,8
         DEFB    128,162,14,89,175,215,121,69,206,75,183,16
         DEFB    169,224,151,57,84,54,118,3,115,148,144,98
+; ------------------------------------------------------------
+; Overcast: ENTER (half-row $BFFE, bit 0) turns it on and off, once per press.
+; ------------------------------------------------------------
+Cloud_Key:
+        LD      BC,$BFFE
+        IN      A,(C)
+        CPL
+        AND     1
+        LD      HL,Cloud_KeyPrev
+        CP      (HL)
+        RET     Z                               ; no change
+        LD      (HL),A
+        OR      A
+        RET     Z                               ; released
+        LD      A,(Cloud_On)
+        OR      A
+        JR      NZ,Cloud_Stop
+        ; fall through
+
+Cloud_Start:
+        LD      A,1
+        LD      (Cloud_On),A                    ; glue now leaves the sky colours alone
+        NEXTREG $62,0                           ; copper stopped while it is loaded
+        NEXTREG $61,0
+        LD      HL,Cloud_List
+        LD      B,Cloud_ListEnd - Cloud_List
+.load:  LD      A,(HL)
+        NEXTREG $60,A
+        INC     HL
+        DJNZ    .load
+        NEXTREG $4A,CLOUD_TOP
+        NEXTREG $62,%11000000                   ; run, restarting every frame
+        ; fall through
+
+; Makes the sky bands ($F0-$F9) and the Sun and Moon ($EC, $ED) transparent in the first Layer 2 palette.
+Cloud_ClearSky:
+        LD      A,$43
+        CALL    Cloud_ReadReg
+        LD      E,A
+        LD      A,$40
+        CALL    Cloud_ReadReg
+        LD      D,A
+        NEXTREG $43,$10
+        NEXTREG $40,$F0
+        LD      B,10
+.band:  NEXTREG $41,$E3
+        DJNZ    .band
+        NEXTREG $40,$EC
+        NEXTREG $41,$E3
+        NEXTREG $41,$E3
+        LD      A,D
+        NEXTREG $40,A
+        LD      A,E
+        NEXTREG $43,A
+        RET
+
+; In: A = register. Out: A = its value. Clobbers BC.
+Cloud_ReadReg:
+        LD      BC,$243B
+        OUT     (C),A
+        INC     B
+        IN      A,(C)
+        RET
+
+Cloud_Stop:
+        NEXTREG $62,0
+        NEXTREG $4A,$E3                         ; the reset value
+        XOR     A
+        LD      (Cloud_On),A
+        LD      (Glue_SkyReady),A               ; rewrite the Sun and Moon colours
+        DEC     A
+        LD      (Glue_HorizonKey),A             ; rewrite the sky bands
+        LD      A,1
+        LD      (Development_Redraw),A
+        RET
+
+CLOUD_TOP               EQU     $6D
+Cloud_KeyPrev:
+        DEFB    0
+Cloud_List:
+        DEFB    $D0,$00,$4A,$6D
+        DEFB    $D0,$0E,$4A,$92
+        DEFB    $D0,$12,$4A,$6D
+        DEFB    $D0,$1A,$4A,$92
+        DEFB    $D0,$2C,$4A,$B6
+        DEFB    $D0,$2F,$4A,$92
+        DEFB    $D0,$3A,$4A,$B6
+        DEFB    $D0,$3D,$4A,$92
+        DEFB    $D0,$42,$4A,$B6
+        DEFB    $D0,$5C,$4A,$DB
+        DEFB    $D0,$5F,$4A,$B6
+        DEFB    $D0,$67,$4A,$DB
+        DEFB    $D0,$F0,$4A,$6D
+        DEFB    $FF,$FF                         ; wait for ever (until the next frame)
+Cloud_ListEnd:
+
 Game_KeyPrev:
         DEFB    0
 Rain_X:

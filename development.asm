@@ -213,6 +213,7 @@ Development_Idle:
         CALL    Pi_KeyStep                      ; key D: compare with the Pi
         ENDIF
         CALL    Stats_KeyStep                   ; keys Y W E S: clock pause, speed, maxima reset
+        CALL    Game_Idle                       ; key I: rain
         LD      A,(Renderer3D_Camera_X)
         LD      B,A
         LD      A,(Renderer3D_Camera_Y)
@@ -651,6 +652,14 @@ Game_Frame:
         RET     NZ
         CALL    Game_Update
         JP      MMU_RestorePage
+
+Game_Idle:
+        CALL    Game_Map
+        RET     NZ
+        CALL    Game_Keys
+        JP      MMU_RestorePage
+
+Cloud_On:       DEFB    0               ; 1 = overcast (system/game.asm)
 
 Development_Game_Failure:
         LD      A,5                             ; cyan border = no game page

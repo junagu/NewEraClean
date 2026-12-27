@@ -529,9 +529,11 @@ Glue_HorizonUpdate:
         LD      (Glue_BlendT),A
         LD      HL,(Glue_SkyA)
         LD      DE,(Glue_SkyB)
+        LD      A,(Cloud_On)
+        OR      A                               ; flags last to the CALL
         LD      A,PALETTE_SKY_FIRST_INDEX
         LD      B,PALETTE_SKY_ENTRY_COUNT
-        CALL    Glue_BlendBlock
+        CALL    Z,Glue_BlendBlock               ; overcast: leave the sky transparent
         LD      HL,(Glue_TerA)
         LD      DE,GLUE_HAZE_FIRST*2
         ADD     HL,DE
