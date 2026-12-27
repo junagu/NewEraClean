@@ -49,7 +49,6 @@ Development_Start:
 
         INCLUDE "system/memory_manager.asm"
         INCLUDE "Terrain/terrain_world.asm"
-        INCLUDE "Terrain/terrain_places.asm"
 
         INCLUDE "Graphics/TerrainRendering/renderer.asm"   ; Layer 2 setup / clear / flip, then the wireframe renderer
         INCLUDE "Graphics/Palette/palette.asm"             ; palette code, palette_data.asm (included inside), lighting code
@@ -1029,7 +1028,22 @@ Development_TilePtr:
         ADD     HL,DE                   ; * 24 = TERRAIN_PLACE_SIZE
         LD      DE,Terrain_Places
         ADD     HL,DE
+        ; the table is in the game page: copy this entry down
+        PUSH    BC
+        PUSH    HL
+        CALL    Game_Map
+        POP     HL
+        JR      NZ,.done                        ; cannot happen once Game_Check has passed
+        LD      DE,Development_PlaceBuf
+        LD      BC,TERRAIN_PLACE_SIZE
+        LDIR
+        CALL    MMU_RestorePage
+.done:  POP     BC
+        LD      HL,Development_PlaceBuf
         RET
+
+Development_PlaceBuf:
+        DEFS    TERRAIN_PLACE_SIZE
 
 
 ; ------------------------------------------------------------
@@ -1321,6 +1335,7 @@ PI_GLUE_END:
         MMU 1, PAGE_GAME
         ORG $2000
         INCLUDE "system/game.asm"
+        INCLUDE "Terrain/terrain_places.asm"
         ASSERT $ <= $4000, "game page is full"
         DISPLAY "Game page ends at: ", /A, $
 
