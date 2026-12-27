@@ -34,6 +34,7 @@ Game_Keys:
         CALL    Rain_Light
         CALL    Cloud_Key
         CALL    Weather_Step
+        CALL    Weather_Report
         CALL    Cloud_Light
         LD      BC,$DFFE
         IN      A,(C)
@@ -365,11 +366,28 @@ Weather_Step:
         LD      B,A                             ; B = steps along this chain
         LD      A,L
         AND     $F0
-        XOR     $C3
         LD      L,A
-        LD      A,H
+        ; Multiply by $9E37 (mod 65536), so that neighbouring chains start far apart.
+        LD      D,L
+        LD      E,$37
+        MUL     D,E
+        PUSH    DE                              ; L * low byte
+        LD      D,H
+        LD      E,$37
+        MUL     D,E
+        LD      C,E
+        LD      D,L
+        LD      E,$9E
+        MUL     D,E
+        LD      A,E
+        ADD     A,C                             ; A = what the cross terms add to the high byte
+        POP     HL
+        ADD     A,H
         XOR     $A5
         LD      H,A
+        LD      A,L
+        XOR     $C3
+        LD      L,A
         SET     0,L                             ; the generator must not start at 0
         CALL    Weather_Random
         CALL    Weather_Random
@@ -453,8 +471,94 @@ Weather_Next:                                   ; four equal choices from each t
         DEFB    1,1,2,3
         DEFB    1,2,2,3
 Weather_Types:  DEFB    0,0, 3,1, 4,1, 5,2      ; level, least wind (the most is one more)
-Weather_Auto:   DEFB    0
+Weather_Auto:   DEFB    1                       ; automatic from the start
 Weather_Period: DEFW    $FFFF
+
+; The debug line, built here and printed by Development_DrawText (which cannot see this page).
+; "A 0016/0016 L3 WE S2": A = automatic, M = manual; period now / period last used (hex);
+; cloud level; wind from (16ths, hex); strength.
+Weather_Report:
+        LD      DE,Weather_Text
+        LD      C,0                             ; C = 1 once anything differs
+        LD      A,(Weather_Auto)
+        OR      A
+        LD      A,"M"
+        JR      Z,Report_Mode
+        LD      A,"A"
+Report_Mode:
+        CALL    Report_Char
+        LD      A," "
+        CALL    Report_Char
+        LD      HL,(T_STATE)
+        LD      A,(T_STATE + 2)
+        ADD     HL,HL
+        RLA
+        ADD     HL,HL
+        RLA
+        LD      L,H
+        LD      H,A                             ; HL = the period now
+        PUSH    HL
+        LD      A,H
+        CALL    Report_Hex
+        POP     HL
+        LD      A,L
+        CALL    Report_Hex
+        LD      A,"/"
+        CALL    Report_Char
+        LD      A,(Weather_Period + 1)
+        CALL    Report_Hex
+        LD      A,(Weather_Period)
+        CALL    Report_Hex
+        LD      A," "
+        CALL    Report_Char
+        LD      A,"L"
+        CALL    Report_Char
+        LD      A,(Cloud_On)
+        CALL    Report_Nibble
+        LD      A," "
+        CALL    Report_Char
+        LD      A,"W"
+        CALL    Report_Char
+        LD      A,(Wind_Dir)
+        CALL    Report_Nibble
+        LD      A," "
+        CALL    Report_Char
+        LD      A,"S"
+        CALL    Report_Char
+        LD      A,(Wind_Strength)
+        CALL    Report_Nibble
+        LD      A,C
+        OR      A
+        RET     Z
+        LD      (Development_Redraw),A          ; show the new line
+        RET
+
+Report_Hex:
+        PUSH    AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL    Report_Nibble
+        POP     AF
+Report_Nibble:
+        AND     15
+        ADD     A,"0"
+        CP      "9" + 1
+        JR      C,Report_Char
+        ADD     A,7
+; In: A = character, DE = where. Sets C to 1 if it changes. Clobbers B.
+Report_Char:
+        LD      B,A
+        LD      A,(DE)
+        CP      B
+        JR      Z,Report_Same
+        LD      C,1
+Report_Same:
+        LD      A,B
+        LD      (DE),A
+        INC     DE
+        RET
 
 ; Out: B = darkness from the Sun's height, 0 = day .. 4 = night. Clobbers AF, DE, HL.
 Sun_Darkness:
@@ -632,7 +736,7 @@ Wind_Table:                                     ; strength 0..3, by angle off th
         DEFB    0,0,1,1,1
         DEFB    0,1,1,2,2
         DEFB    0,1,2,3,3
-Wind_Slopes:    DEFB    0,32,64,128             ; x per line of fall, in 256ths
+Wind_Slopes:    DEFB    0,64,128,192            ; x per line of fall, in 256ths
 Wind_Dir:       DEFB    12                      ; west
 Wind_Strength:  DEFB    2
 Wind_Lean:      DEFB    $7F                     ; none yet

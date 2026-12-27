@@ -331,6 +331,12 @@ Development_DrawText:
         LD      A,DEVELOPMENT_TEXT_COLOUR
         CALL    Font_SetColour
 
+        LD      HL,120
+        LD      C,144
+        CALL    Font_SetPosition
+        LD      HL,Weather_Text
+        CALL    Font_PrintString
+
         LD      HL,4
         LD      C,24
         CALL    Font_SetPosition
@@ -613,6 +619,7 @@ Game_Idle:
         CALL    MMU_RestorePage
         JP      Cloud_Relight
 
+Weather_Text:   DEFS    24,0                    ; filled by Weather_Report (system/game.asm)
 Cloud_On:       DEFB    0               ; 1 = overcast (system/game.asm)
 
 ; Cloud dims the land: Glue_BlendBlock mixes each colour channel (0..7) through Cloud_Mix.
