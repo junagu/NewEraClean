@@ -36,6 +36,8 @@ Game_Keys:
         CALL    Weather_Step
         CALL    Weather_Report
         CALL    Cloud_Light
+        CALL    Cloud_Drift
+        CALL    Fair_Light
         LD      BC,$DFFE
         IN      A,(C)
         CPL
@@ -100,6 +102,14 @@ Cloud_Key:
         JR      Z,Cloud_Manual
         XOR     A
         LD      (Weather_Auto),A
+        LD      HL,Cloud_Fair
+        CP      (HL)
+        JR      Z,Cloud_NotFair
+        LD      (HL),A                          ; fair to clear
+        INC     A
+        LD      (Development_Redraw),A
+        RET
+Cloud_NotFair:
         LD      A,(Cloud_On)
         OR      A
         RET     Z                               ; the sky is clear already
@@ -107,11 +117,19 @@ Cloud_Key:
         JR      Cloud_SetLevel
 Cloud_Manual:
         LD      A,(Cloud_On)
-        INC     A
-        CP      1
+        OR      A
         JR      NZ,Cloud_Upper
+        LD      HL,Cloud_Fair                   ; clear -> fair -> overcast
+        LD      A,(HL)
+        XOR     1
+        LD      (HL),A
+        LD      A,1
+        LD      (Development_Redraw),A          ; (flags kept)
+        RET     NZ                              ; now fair
         LD      A,3
+        JR      Cloud_SetLevel
 Cloud_Upper:
+        INC     A
         CP      6
         JR      C,Cloud_SetLevel
         LD      HL,$FFFF
@@ -314,6 +332,153 @@ Mask_List:                                      ; x low, y, x bit 8
 Cloud_OldFallback:
         DEFB    0
 
+; ------------------------------------------------------------
+; Drift: each cloud line is one colour, so only the head or tail part of the wind can show. Wind from
+; ahead brings the streaks up the screen (overhead), wind from behind takes them down to the horizon.
+; The new lines go into Cloud_Bands, so Cloud_Light keeps them, and straight into the copper list.
+; ------------------------------------------------------------
+Cloud_Drift:
+        LD      A,(Irq_Frames)
+        LD      HL,Drift_Last
+        LD      B,(HL)
+        LD      (HL),A
+        SUB     B
+        RET     Z                               ; same video frame
+        CP      50
+        JR      C,.time
+        LD      A,50
+.time:  LD      E,A                             ; E = frames passed
+        LD      A,(Renderer3D_Camera_Angle)
+        LD      B,A
+        LD      A,(Wind_Dir)
+        SWAPNIB
+        SUB     B
+        ADD     A,8
+        SWAPNIB
+        AND     15                              ; 0 = head on, 8 = from behind
+        LD      C,A
+        AND     7
+        CP      5
+        JR      C,.quarter
+        NEG
+        ADD     A,8
+.quarter:
+        NEG
+        ADD     A,4                             ; 4 = along the view, 0 = across it
+        LD      B,A
+        LD      A,(Wind_Strength)
+        LD      D,A
+        ADD     A,A
+        ADD     A,A
+        ADD     A,D                             ; x5
+        ADD     A,B
+        LD      HL,Wind_Table
+        ADD     HL,A
+        LD      D,(HL)                          ; speed 0..3, in 1/64 line a frame
+        MUL     D,E
+        LD      HL,(Drift_Pos)
+        LD      A,C
+        ADD     A,4
+        BIT     3,A
+        JR      NZ,.behind
+        OR      A
+        SBC     HL,DE
+        JR      .moved
+.behind:
+        ADD     HL,DE
+.moved: LD      (Drift_Pos),HL
+        ADD     HL,HL
+        ADD     HL,HL
+        LD      A,H
+        AND     15                              ; phase = whole lines, 0..15
+        LD      HL,Drift_Phase
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        LD      C,A
+        LD      HL,Drift_Streaks
+        LD      B,4
+.streak:
+        LD      A,(HL)                          ; phase offset
+        INC     HL
+        ADD     A,C
+        AND     15
+        ADD     A,(HL)                          ; + top of its range
+        INC     HL
+        LD      D,A                             ; D = first line
+        LD      A,(HL)                          ; its first band
+        INC     HL
+        LD      E,(HL)                          ; height
+        INC     HL
+        PUSH    HL
+        CALL    Drift_Line
+        INC     A                               ; the band that ends it
+        PUSH    AF
+        LD      A,D
+        ADD     A,E
+        LD      D,A
+        POP     AF
+        CALL    Drift_Line
+        POP     HL
+        DJNZ    .streak
+        RET
+
+; In: A = band, D = line. Keeps A, BC and DE.
+Drift_Line:
+        PUSH    AF
+        ADD     A,A
+        LD      HL,Cloud_Bands
+        ADD     HL,A
+        LD      (HL),D
+        ADD     A,A
+        INC     A                               ; the WAIT's line byte: 4 x band + 1
+        NEXTREG $61,A
+        LD      A,D
+        NEXTREG $60,A
+        POP     AF
+        RET
+
+Drift_Streaks:                                  ; offset, top of range, first band, height
+        DEFB    0,6,1,4
+        DEFB    4,31,4,3
+        DEFB    8,47,6,3
+        DEFB    12,84,9,3
+Drift_Pos:      DEFW    0                       ; 1/64 lines
+Drift_Phase:    DEFB    $FF
+Drift_Last:     DEFB    0
+
+; The fair weather cloud's colour (palette entry $E1) follows the Sun.
+CLOUD_ENTRY             EQU     $E1
+
+Fair_Light:
+        CALL    Sun_Darkness
+        LD      A,(Fair_Dark)
+        CP      B
+        RET     Z
+        LD      A,B
+        LD      (Fair_Dark),A
+        LD      HL,Fair_Ramp
+        ADD     HL,A
+        LD      L,(HL)                          ; L = colour
+        LD      A,$43
+        CALL    Cloud_ReadReg
+        LD      E,A
+        LD      A,$40
+        CALL    Cloud_ReadReg
+        LD      D,A
+        NEXTREG $43,$10
+        NEXTREG $40,CLOUD_ENTRY
+        LD      A,L
+        NEXTREG $41,A
+        LD      A,D
+        NEXTREG $40,A
+        LD      A,E
+        NEXTREG $43,A
+        RET
+
+Fair_Ramp:      DEFB    $FF,$DB,$92,$49,$25     ; day .. night
+Fair_Dark:      DEFB    $FF
+
 CLOUD_BAND_COUNT        EQU     13
 Cloud_Bands:                                    ; line, ramp step
         DEFB    0,0
@@ -441,6 +606,21 @@ Weather_Test:
         LD      A,(HL)
         ADD     A,E
         LD      (Wind_Strength),A
+        LD      E,0                             ; E = fair
+        LD      A,D
+        DEC     A
+        JR      NZ,Weather_Fair
+        LD      D,E                             ; fair: cloud level 0
+        INC     E
+Weather_Fair:
+        LD      HL,Cloud_Fair
+        LD      A,(HL)
+        CP      E
+        JR      Z,Weather_Level
+        LD      (HL),E
+        LD      A,1
+        LD      (Development_Redraw),A          ; puffs on or off
+Weather_Level:
         LD      A,(Cloud_On)
         CP      D
         RET     Z
@@ -466,11 +646,12 @@ Weather_Random:
         RET
 
 Weather_Next:                                   ; four equal choices from each type
-        DEFB    0,0,0,1
-        DEFB    0,1,1,2
-        DEFB    1,1,2,3
-        DEFB    1,2,2,3
-Weather_Types:  DEFB    0,0, 3,1, 4,1, 5,2      ; level, least wind (the most is one more)
+        DEFB    0,0,4,4                         ; 0 clear
+        DEFB    4,1,1,2                         ; 1 overcast
+        DEFB    1,1,2,3                         ; 2 drizzle
+        DEFB    1,2,2,3                         ; 3 storm
+        DEFB    0,4,4,1                         ; 4 fair
+Weather_Types:  DEFB    0,0, 3,1, 4,1, 5,2, 1,1 ; level (1 = fair), least wind (the most is one more)
 Weather_Auto:   DEFB    1                       ; automatic from the start
 Weather_Period: DEFW    $FFFF
 
@@ -514,6 +695,10 @@ Report_Mode:
         LD      A,"L"
         CALL    Report_Char
         LD      A,(Cloud_On)
+        OR      A
+        JR      NZ,Report_Level
+        LD      A,(Cloud_Fair)                  ; L1 = fair
+Report_Level:
         CALL    Report_Nibble
         LD      A," "
         CALL    Report_Char

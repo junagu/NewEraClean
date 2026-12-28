@@ -17,3 +17,9 @@ Ideas to do at some point, in no particular order.
 - Magic dragon.
 - Horse.
 - Seven-league boots.
+
+## Sky and distance (noted 28 December 2026, not started)
+- Fair weather clouds should repeat into the distance, getting smaller.
+- The scale of distant hills needs changing: from Kirkby-in-Furness looking west,
+  Black Combe should dominate the view across the estuary.
+- Some cloud cover needs texture, especially stormy.
