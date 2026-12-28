@@ -92,6 +92,10 @@ Rain_SetSlope:
         ADD     A,H
 Rain_SetMirror:
         XOR     0                               ; patched: $FF = lean left
+        CP      241                             ; 16 wide: further right it covers the mini map
+        JR      C,Rain_PutX
+        SUB     241
+Rain_PutX:
         NEXTREG $35,A                           ; x
         LD      A,L
         NEXTREG $76,A                           ; y, then on to the next sprite
