@@ -170,6 +170,7 @@ Development_Frame:
         OR      A
         JP      NZ,Development_Terrain_Failure
         CALL    Glue_DrawSky                    ; the Sun disc, before the mesh covers the horizon
+        CALL    Cloud_Paint                     ; over the Sun, Moon and stars
         CALL    Stats_FrameSky
 
 
@@ -1230,7 +1231,7 @@ Development_Cos:
 ; ------------------------------------------------------------
 
         INCLUDE "engine/engine.asm"
-        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_GAME == ENGINE_PAGE_LAST, "engine or Pi pages differ from the guard in terrain_world.asm"
+        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_CLOUD == ENGINE_PAGE_LAST && PAGE_CLOUD == PAGE_GAME + 1, "engine or Pi pages differ from the guard in terrain_world.asm"
         ASSERT PI_PAGE_A == ENG_B_PAGE + 1 && PI_PAGE_B == ENG_B_PAGE + 2, "the Pi bridge pages must follow the engine pages"
 
 ; The runtime module, slot 3: our own frame interrupt (IM 2) at $7E00..$7FFF and the frame-time readout, clock keys and
@@ -1294,6 +1295,12 @@ PI_GLUE_END:
         INCLUDE "Terrain/terrain_places.asm"
         ASSERT $ <= $4000, "game page is full"
         DISPLAY "Game page ends at: ", /A, $
+
+; Page 46 (slot 6 = $C000): the cloud tile, mapped only while Cloud_Paint copies it.
+        MMU 6, PAGE_CLOUD
+        ORG $C000
+        INCBIN "Graphics/Clouds/clouds_fair.bin"
+        ASSERT $ == $E000, "the cloud tile must be 256 x 32"
 
         SAVENEX OPEN "development.nex", Development_Start, $FFFE
         SAVENEX CORE 2, 0, 0

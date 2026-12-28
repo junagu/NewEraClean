@@ -158,6 +158,75 @@ Renderer3D_Sky_NoTop:
         XOR     A
         RET
 
+; Fair weather: copies the 256 x 32 cloud tile over the sky in the visible banks, turned with the heading
+; (4 pixels to an angle unit). The tile is stored by column, like Layer 2. LDIX leaves the gaps alone.
+CLOUD_TOP               EQU 42                  ; screen row at level pitch
+        ASSERT MESH_VIEW_BANKS == 4, "the tile is one view (256 columns) wide"
+
+Cloud_Paint:
+        LD      A,(Cloud_Fair)
+        OR      A
+        RET     Z
+        LD      BC,$243B
+        LD      A,$56
+        OUT     (C),A
+        INC     B
+        IN      A,(C)
+        LD      (Cloud_Slot),A                  ; put back afterwards
+        NEXTREG $56,PAGE_CLOUD
+        LD      A,(Pitch_Offset)
+        ADD     A,CLOUD_TOP
+        LD      (Cloud_Row),A
+        LD      A,(Renderer3D_Camera_Angle)
+        ADD     A,A
+        ADD     A,A
+        LD      (Cloud_Col),A                   ; tile column at the left edge
+        XOR     A
+        LD      (Cloud_Bank),A
+.bank:  LD      A,(Cloud_Bank)
+        LD      E,A
+        CALL    Renderer3D_MapBank
+        LD      D,0                             ; D = column within the bank
+.column:
+        LD      HL,Cloud_Col
+        LD      A,(HL)
+        INC     (HL)                            ; wraps at 256
+        LD      L,A
+        LD      H,0
+        ADD     HL,HL
+        ADD     HL,HL
+        ADD     HL,HL
+        ADD     HL,HL
+        ADD     HL,HL                           ; x32
+        LD      A,H
+        OR      $C0
+        LD      H,A
+        LD      A,(Cloud_Row)
+        LD      E,A
+        LD      BC,32
+        XOR     A                               ; the value LDIX skips
+        DUP     32
+        LDIX
+        EDUP
+        INC     D
+        LD      A,D
+        CP      64
+        JR      NZ,.column
+        LD      HL,Cloud_Bank
+        INC     (HL)
+        LD      A,(HL)
+        CP      MESH_VIEW_BANKS
+        JP      NZ,.bank
+        LD      A,(Cloud_Slot)
+        NEXTREG $56,A
+        JP      Renderer3D_UnmapLayer2
+
+Cloud_Fair:     DEFB    0                       ; 1 = fair weather (set by the game page)
+Cloud_Slot:     DEFB    0
+Cloud_Row:      DEFB    0
+Cloud_Col:      DEFB    0
+Cloud_Bank:     DEFB    0
+
 Renderer3D_Sky_Bottom:
         DEFB    0
 Renderer3D_Sky_Full:
