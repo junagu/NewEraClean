@@ -282,6 +282,21 @@ Glue_LineUpdate:
         OR      A
         JR      Z,.nomoon
         LD      C,A
+        LD      A,(Cloud_On)            ; under cloud the Moon lifts the lines less:
+        SUB     2                       ; a quarter less for each level above 2
+        JR      C,.moonfull
+        JR      Z,.moonfull
+        LD      B,A                     ; 1 overcast, 2 drizzle, 3 storm
+        LD      A,C
+        SRL     A
+        SRL     A
+        LD      E,A                     ; E = a quarter of the moonlight
+        LD      A,C
+.moonless:
+        SUB     E
+        DJNZ    .moonless
+        LD      C,A
+.moonfull:
         LD      HL,Glue_ColOut
         LD      DE,Glue_MoonTint
         CALL    Glue_MixColour
