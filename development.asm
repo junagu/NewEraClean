@@ -1231,7 +1231,7 @@ Development_Cos:
 ; ------------------------------------------------------------
 
         INCLUDE "engine/engine.asm"
-        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_CLOUD == ENGINE_PAGE_LAST && PAGE_CLOUD == PAGE_GAME + 1, "engine or Pi pages differ from the guard in terrain_world.asm"
+        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_OVER == ENGINE_PAGE_LAST && PAGE_OVER == PAGE_CLOUD + 1 && PAGE_CLOUD == PAGE_GAME + 1, "engine or Pi pages differ from the guard in terrain_world.asm"
         ASSERT PI_PAGE_A == ENG_B_PAGE + 1 && PI_PAGE_B == ENG_B_PAGE + 2, "the Pi bridge pages must follow the engine pages"
 
 ; The runtime module, slot 3: our own frame interrupt (IM 2) at $7E00..$7FFF and the frame-time readout, clock keys and
@@ -1301,6 +1301,12 @@ PI_GLUE_END:
         ORG $C000
         INCBIN "Graphics/Clouds/clouds_fair.bin"
         ASSERT $ == $E000, "the cloud tile must be 256 x 32"
+
+; Page 47 (slot 6): the overcast texture tile.
+        MMU 6, PAGE_OVER
+        ORG $C000
+        INCBIN "Graphics/Clouds/clouds_over.bin"
+        ASSERT $ == $E000, "the overcast tile must be 256 x 32"
 
         SAVENEX OPEN "development.nex", Development_Start, $FFFE
         SAVENEX CORE 2, 0, 0

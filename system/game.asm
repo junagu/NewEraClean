@@ -141,6 +141,8 @@ Cloud_Upper:
 ; In: A = level. The rain is stopped first: the interrupt and this code both select sprites with NextReg $34.
 Cloud_SetLevel:
         LD      (Cloud_Next),A
+        LD      A,1
+        LD      (Development_Redraw),A          ; texture on or off
         CALL    Rain_Stop
         LD      A,(Cloud_Next)
         OR      A
@@ -447,19 +449,27 @@ Drift_Pos:      DEFW    0                       ; 1/64 lines
 Drift_Phase:    DEFB    $FF
 Drift_Last:     DEFB    0
 
-; The fair weather cloud's colour (palette entry $E1) follows the Sun.
+; Palette entry $E1: the fair weather cloud (follows the Sun), or under a full sky the texture patches (the darkest
+; band colour for the shade in use).
 CLOUD_ENTRY             EQU     $E1
 
 Fair_Light:
-        CALL    Sun_Darkness
-        LD      A,(Fair_Dark)
-        CP      B
-        RET     Z
+        LD      A,(Cloud_On)
+        OR      A
+        JR      Z,.fair
+        LD      A,(Cloud_Shade)
+        CALL    Cloud_Colour
+        JR      .have
+.fair:  CALL    Sun_Darkness
         LD      A,B
-        LD      (Fair_Dark),A
         LD      HL,Fair_Ramp
         ADD     HL,A
-        LD      L,(HL)                          ; L = colour
+        LD      A,(HL)
+.have:  LD      HL,Fair_Shown
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        LD      L,A                             ; L = colour
         LD      A,$43
         CALL    Cloud_ReadReg
         LD      E,A
@@ -477,7 +487,7 @@ Fair_Light:
         RET
 
 Fair_Ramp:      DEFB    $FF,$DB,$92,$49,$25     ; day .. night
-Fair_Dark:      DEFB    $FF
+Fair_Shown:     DEFB    $E3                     ; the colour in $E1 now ($E3: none yet)
 
 CLOUD_BAND_COUNT        EQU     13
 Cloud_Bands:                                    ; line, ramp step

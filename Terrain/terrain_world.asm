@@ -88,7 +88,8 @@ ENGINE_PAGE_FIRST       EQU 40
 PAGE_COLD               EQU 44                   ; banked data (palettes), in both builds
 PAGE_GAME               EQU 45                   ; game logic (system/game.asm)
 PAGE_CLOUD              EQU 46                   ; the fair weather cloud tile
-ENGINE_PAGE_LAST        EQU PAGE_CLOUD           ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
+PAGE_OVER               EQU 47                   ; the overcast texture tile
+ENGINE_PAGE_LAST        EQU PAGE_OVER            ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
         ASSERT ENGINE_PAGE_LAST >= ENGINE_PAGE_FIRST, "engine page range"
 
 ; Backdrop window (see Terrain_BackdropUpdate): the camera stays at least MARGIN posts

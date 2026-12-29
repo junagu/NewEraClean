@@ -166,14 +166,21 @@ CLOUD_TOP               EQU 42                  ; screen row at level pitch
 Cloud_Paint:
         LD      A,(Cloud_Fair)
         OR      A
-        RET     Z
+        LD      A,PAGE_CLOUD                    ; (flags kept)
+        JR      NZ,.paint
+        LD      A,(Cloud_On)
+        CP      3                               ; overcast has texture; drizzle and storm are plain
+        RET     NZ
+        LD      A,PAGE_OVER
+.paint: LD      (Cloud_Page),A
         LD      BC,$243B
         LD      A,$56
         OUT     (C),A
         INC     B
         IN      A,(C)
         LD      (Cloud_Slot),A                  ; put back afterwards
-        NEXTREG $56,PAGE_CLOUD
+        LD      A,(Cloud_Page)
+        NEXTREG $56,A
         LD      A,(Pitch_Offset)
         ADD     A,CLOUD_TOP
         LD      (Cloud_Row),A
@@ -223,6 +230,7 @@ Cloud_Paint:
 
 Cloud_Fair:     DEFB    0                       ; 1 = fair weather (set by the game page)
 Cloud_Slot:     DEFB    0
+Cloud_Page:     DEFB    0
 Cloud_Row:      DEFB    0
 Cloud_Col:      DEFB    0
 Cloud_Bank:     DEFB    0
