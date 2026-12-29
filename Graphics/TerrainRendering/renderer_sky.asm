@@ -161,18 +161,27 @@ Renderer3D_Sky_NoTop:
 ; Fair weather: copies the 256 x 32 cloud tile over the sky in the visible banks, turned with the heading
 ; (4 pixels to an angle unit). The tile is stored by column, like Layer 2. LDIX leaves the gaps alone.
 CLOUD_TOP               EQU 42                  ; screen row at level pitch
+CLOUD_FAR_TOP           EQU 76                  ; the distant strip: rows 76..107
         ASSERT MESH_VIEW_BANKS == 4, "the tile is one view (256 columns) wide"
 
 Cloud_Paint:
         LD      A,(Cloud_Fair)
         OR      A
-        LD      A,PAGE_CLOUD                    ; (flags kept)
-        JR      NZ,.paint
-        LD      A,(Cloud_On)
+        JR      Z,.over
+        LD      A,PAGE_FAR                      ; the distant strip first, the near puffs over it
+        LD      L,CLOUD_FAR_TOP
+        CALL    Cloud_Strip
+        LD      A,PAGE_CLOUD
+        LD      L,CLOUD_TOP
+        JR      Cloud_Strip
+.over:  LD      A,(Cloud_On)
         CP      3                               ; overcast has texture; drizzle and storm are plain
         RET     NZ
         LD      A,PAGE_OVER
-.paint: LD      (Cloud_Page),A
+        LD      L,CLOUD_TOP
+; In: A = tile page, L = screen row of its top at level pitch.
+Cloud_Strip:
+        LD      (Cloud_Page),A
         LD      BC,$243B
         LD      A,$56
         OUT     (C),A
@@ -182,7 +191,7 @@ Cloud_Paint:
         LD      A,(Cloud_Page)
         NEXTREG $56,A
         LD      A,(Pitch_Offset)
-        ADD     A,CLOUD_TOP
+        ADD     A,L
         LD      (Cloud_Row),A
         LD      A,(Renderer3D_Camera_Angle)
         ADD     A,A
