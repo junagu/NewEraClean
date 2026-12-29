@@ -162,6 +162,8 @@ Renderer3D_Sky_NoTop:
 ; (4 pixels to an angle unit). The tile is stored by column, like Layer 2. LDIX leaves the gaps alone.
 CLOUD_TOP               EQU 42                  ; screen row at level pitch
 CLOUD_FAR_TOP           EQU 76                  ; the distant strip: rows 76..107
+CLOUD_HIGH_TOP          EQU 10                  ; the large clouds overhead: rows 10..41
+        ASSERT CLOUD_HIGH_TOP + 32 > 40, "at the largest downward pitch (40) some of the strip must stay on screen"
         ASSERT MESH_VIEW_BANKS == 4, "the tile is one view (256 columns) wide"
 
 Cloud_Paint:
@@ -170,6 +172,9 @@ Cloud_Paint:
         JR      Z,.over
         LD      A,PAGE_FAR                      ; the distant strip first, the near puffs over it
         LD      L,CLOUD_FAR_TOP
+        CALL    Cloud_Strip
+        LD      A,PAGE_HIGH
+        LD      L,CLOUD_HIGH_TOP
         CALL    Cloud_Strip
         LD      A,PAGE_CLOUD
         LD      L,CLOUD_TOP
@@ -192,7 +197,18 @@ Cloud_Strip:
         NEXTREG $56,A
         LD      A,(Pitch_Offset)
         ADD     A,L
-        LD      (Cloud_Row),A
+        LD      C,0                             ; C = rows cut off by the top of the screen
+        JP      P,.on
+        NEG
+        LD      C,A
+        XOR     A
+.on:    LD      (Cloud_Row),A
+        LD      A,C
+        LD      (Cloud_Skip),A
+        ADD     A,A                             ; an LDIX is two bytes
+        LD      HL,.copy
+        ADD     HL,A
+        LD      (.into + 1),HL                  ; copy that many rows fewer
         LD      A,(Renderer3D_Camera_Angle)
         ADD     A,A
         ADD     A,A
@@ -217,10 +233,15 @@ Cloud_Strip:
         LD      A,H
         OR      $C0
         LD      H,A
+        LD      A,(Cloud_Skip)
+        OR      L                               ; (L is a multiple of 32)
+        LD      L,A
         LD      A,(Cloud_Row)
         LD      E,A
         LD      BC,32
         XOR     A                               ; the value LDIX skips
+.into:  JP      .copy                           ; (patched above)
+.copy:
         DUP     32
         LDIX
         EDUP
@@ -240,6 +261,7 @@ Cloud_Strip:
 Cloud_Fair:     DEFB    0                       ; 1 = fair weather (set by the game page)
 Cloud_Slot:     DEFB    0
 Cloud_Page:     DEFB    0
+Cloud_Skip:     DEFB    0
 Cloud_Row:      DEFB    0
 Cloud_Col:      DEFB    0
 Cloud_Bank:     DEFB    0
