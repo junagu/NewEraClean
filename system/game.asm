@@ -536,6 +536,7 @@ Weather_Step:
         ADD     HL,DE
         RET     Z
         LD      (Weather_Period),HL
+        CALL    Weather_SetSeason               ; from the time, not the (text only) date
         LD      A,L
         AND     15
         LD      B,A                             ; B = steps along this chain
@@ -569,7 +570,11 @@ Weather_Step:
         CALL    Weather_Random
         LD      A,H
         AND     3
-        LD      C,A                             ; C = type
+        PUSH    HL
+        LD      HL,(Weather_Table)              ; the season's four starting types
+        ADD     HL,A
+        LD      C,(HL)                          ; C = type
+        POP     HL
         LD      A,L
         AND     15
         LD      E,A                             ; E = wind direction
@@ -586,8 +591,9 @@ Weather_Chain:
         ADD     A,A
         ADD     A,A
         ADD     A,D
+        ADD     A,4                             ; past the four starting types
         PUSH    HL
-        LD      HL,Weather_Next
+        LD      HL,(Weather_Table)
         ADD     HL,A
         LD      C,(HL)
         POP     HL
@@ -655,12 +661,97 @@ Weather_Random:
         LD      H,A
         RET
 
-Weather_Next:                                   ; four equal choices from each type
-        DEFB    0,0,4,4                         ; 0 clear
-        DEFB    4,1,1,2                         ; 1 overcast
-        DEFB    1,1,2,3                         ; 2 drizzle
-        DEFB    1,2,2,3                         ; 3 storm
-        DEFB    0,4,4,1                         ; 4 fair
+; Each season: four starting types, then four equal choices from each type
+; (0 clear, 1 overcast, 2 drizzle, 3 storm, 4 fair). 24 bytes a season.
+Weather_Seasons:
+        ; winter
+        DEFB    0,1,2,3
+        DEFB    0,0,4,4,  1,1,1,2,  1,1,2,3,  2,2,3,3,  0,4,4,4
+        ; spring
+        DEFB    1,2,3,4
+        DEFB    0,4,4,4,  4,4,1,2,  1,1,2,3,  1,2,2,3,  0,0,1,1
+        ; summer
+        DEFB    0,1,4,4
+        DEFB    0,4,4,4,  4,1,1,2,  1,2,2,3,  1,1,3,3,  0,0,0,1
+        ; autumn
+        DEFB    0,1,2,3
+        DEFB    0,4,4,4,  4,1,2,2,  1,1,3,3,  1,1,1,2,  0,0,1,1
+
+; The season of the period that is starting, from T itself. New Year is the winter solstice and
+; the seasons turn about three weeks before each solstice and equinox (days 345, 70, 162, 254).
+; Same sums as Glue_DateCalc: the remainder below is the day of the year times 33.
+; Sets Weather_Season (0 winter .. 3 autumn) and Weather_Table. Keeps HL and IX.
+Weather_SetSeason:
+        PUSH    HL
+        PUSH    IX
+        LD      HL,(T_STATE)
+        LD      A,L
+        AND     $C0                             ; the first minute of the period
+        LD      L,A
+        LD      DE,DEVELOPMENT_DATE_SHIFT
+        ADD     HL,DE
+        LD      (DIVQ),HL
+        LD      HL,(T_STATE + 2)
+        LD      DE,0
+        ADC     HL,DE
+        LD      (DIVQ + 2),HL
+        LD      DE,1440
+        CALL    DIV32_16                        ; DIVQ = day number
+        LD      HL,(DIVQ)
+        LD      DE,DATE_YEAR_C
+        ADD     HL,DE
+        LD      (DIVQ),HL
+        LD      HL,(DIVQ + 2)
+        LD      DE,0
+        ADC     HL,DE
+        LD      (DIVQ + 2),HL
+        LD      HL,(DIVQ)
+        LD      DE,(DIVQ + 2)
+        LD      B,5
+.times: ADD     HL,HL
+        RL      E
+        RL      D
+        DJNZ    .times                          ; DE:HL = value * 32
+        LD      BC,(DIVQ)
+        ADD     HL,BC
+        LD      (DIVQ),HL
+        LD      HL,(DIVQ + 2)
+        ADC     HL,DE
+        LD      (DIVQ + 2),HL                   ; value * 33
+        LD      DE,12053
+        CALL    DIV32_16                        ; HL = day of year * 33 (+ under 33)
+        XOR     A                               ; winter
+        LD      DE,70 * 33
+        SBC     HL,DE
+        JR      C,.set
+        INC     A                               ; spring
+        LD      DE,92 * 33
+        SBC     HL,DE
+        JR      C,.set
+        INC     A                               ; summer
+        LD      DE,92 * 33
+        SBC     HL,DE
+        JR      C,.set
+        INC     A                               ; autumn
+        LD      DE,91 * 33
+        SBC     HL,DE
+        JR      C,.set
+        XOR     A                               ; winter again
+.set:   LD      (Weather_Season),A
+        LD      D,A
+        LD      E,24
+        MUL     D,E
+        LD      HL,Weather_Seasons
+        ADD     HL,DE
+        LD      (Weather_Table),HL
+        POP     IX
+        POP     HL
+        RET
+
+Weather_Season: DEFB    0
+Weather_Table:  DEFW    Weather_Seasons
+Season_Names:   DEFB    "WISPSUAU"
+
 Weather_Types:  DEFB    0,0, 3,1, 4,1, 5,2, 1,1 ; level (1 = fair), least wind (the most is one more)
 Weather_Auto:   DEFB    1                       ; automatic from the start
 Weather_Period: DEFW    $FFFF
@@ -722,6 +813,17 @@ Report_Level:
         CALL    Report_Char
         LD      A,(Wind_Strength)
         CALL    Report_Nibble
+        LD      A," "
+        CALL    Report_Char
+        LD      A,(Weather_Season)
+        ADD     A,A
+        LD      HL,Season_Names
+        ADD     HL,A
+        LD      A,(HL)
+        CALL    Report_Char
+        INC     HL
+        LD      A,(HL)
+        CALL    Report_Char
         LD      A,C
         OR      A
         RET     Z
