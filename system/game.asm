@@ -66,6 +66,8 @@ Rain_Start:
         NEXTREG $78,$80 | RAIN_FAR_PATTERN
         DJNZ    .far
         CALL    Rain_Tick                       ; place them
+        LD      A,$FF
+        LD      (Snow_Falling),A                ; Snow_Fall sets the sprites up again
         LD      A,1
         LD      (Rain_On),A
         EI
@@ -1001,6 +1003,13 @@ Rain_Light:
         LD      E,(HL)
         LD      A,RAIN_FAR_PATTERN
         LD      HL,Snow_FarFlakes
+        CALL    Snow_Pattern
+        LD      A,(Rain_Dark)
+        LD      HL,Snow_DeepRamp
+        ADD     HL,A
+        LD      E,(HL)
+        LD      A,RAIN_DEEP_PATTERN
+        LD      HL,Snow_DeepFlakes
         JP      Snow_Pattern
 Rain_Streaks:
         LD      HL,Rain_NearRamp
@@ -1054,8 +1063,14 @@ Rain_Pattern:
         JR      NZ,.pixel
         RET
 
-; Falling snow: whenever it would rain and snow is lying. 0 rain, 1 snow, 2 blizzard (storm).
+; Falling snow: whenever it is raining and snow lies. 0 rain, 1 snow, 2 blizzard (storm).
+; Three depths out of the same 96 sprites: near flakes, then the far layer split into a
+; middle half and a distant half (which the interrupt moves on its own, see Rain_Tail).
+RAIN_DEEP_PATTERN EQU   21
 Snow_Fall:
+        LD      A,(Rain_On)
+        OR      A
+        JR      Z,Snow_Kind
         LD      A,(Snow_State)
         OR      A
         JR      Z,Snow_Kind
@@ -1069,7 +1084,9 @@ Snow_Kind:
         CP      (HL)
         RET     Z
         LD      (HL),A
+        LD      E,A
         ADD     A,A
+        ADD     A,E                             ; x3
         LD      HL,Snow_Speeds
         ADD     HL,A
         LD      A,(HL)
@@ -1077,8 +1094,49 @@ Snow_Kind:
         INC     HL
         LD      A,(HL)
         LD      (Rain_SetFarSpeed + 1),A
+        INC     HL
+        LD      A,(HL)
+        LD      (Rain_Deep),A                   ; 0 = no distant layer
         LD      A,$FF
         LD      (Rain_Dark),A                   ; draw the patterns again
+        LD      A,(Rain_On)
+        OR      A
+        RET     Z
+        LD      A,E                             ; D = near sprites to show
+        LD      D,16                            ; snow
+        CP      1
+        JR      Z,Snow_Show
+        LD      D,RAIN_COUNT                    ; blizzard
+        CP      2
+        JR      Z,Snow_Show
+        LD      A,(Cloud_On)                    ; rain: all in a storm, none in drizzle
+        CP      5
+        JR      NC,Snow_Show
+        LD      D,0
+Snow_Show:
+        DI                                      ; the interrupt selects sprites too
+        NEXTREG $34,RAIN_SPRITE
+        LD      B,0
+.near:  LD      A,B
+        CP      D
+        LD      A,$80 | RAIN_SPRITE
+        JR      C,.on
+        LD      A,RAIN_SPRITE                   ; hidden
+.on:    NEXTREG $78,A
+        INC     B
+        LD      A,B
+        CP      RAIN_COUNT
+        JR      C,.near
+        NEXTREG $34,RAIN_SPRITE + RAIN_COUNT + RAIN_COUNT / 2
+        LD      A,E
+        OR      A
+        LD      A,$80 | RAIN_FAR_PATTERN
+        JR      Z,.deep
+        LD      A,$80 | RAIN_DEEP_PATTERN
+.deep:  LD      B,RAIN_COUNT / 2
+.set:   NEXTREG $78,A
+        DJNZ    .set
+        EI
         RET
 
 ; In: A = pattern, E = colour, HL = ten pixel positions (row * 16 + column).
@@ -1103,7 +1161,9 @@ Snow_Pattern:
         JR      NZ,.pixel
         RET
 
-Snow_Speeds:    DEFB    RAIN_SPEED,RAIN_FAR_SPEED, 2,1, 3,2    ; near, far: rain, snow, blizzard
+Snow_Speeds:    DEFB    RAIN_SPEED,RAIN_FAR_SPEED,0, 3,2,1, 4,3,2  ; near, middle, distant: rain, snow, blizzard
+Snow_DeepRamp:  DEFB    $B6,$92,$6D,$49,$25
+Snow_DeepFlakes: DEFB   $37,$C2,$37,$C2,$37,$C2,$37,$C2,$37,$C2     ; two single pixels
 Snow_NearRamp:  DEFB    $FF,$DB,$B6,$92,$6D     ; day .. night
 Snow_FarRamp:   DEFB    $DB,$B6,$92,$6D,$49
 Snow_NearFlakes: DEFB   $13,$22,$23,$24,$33, $9B,$AA,$AB,$AC,$BB    ; two small crosses

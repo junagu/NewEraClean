@@ -69,10 +69,7 @@ Rain_SetSpeed:                                  ; patched by Snow_Fall
         LD      E,151
 Rain_SetFarSpeed:
         LD      A,RAIN_FAR_SPEED
-        CALL    Rain_Layer
-        POP     DE
-        POP     BC
-        RET
+        JP      Rain_Tail
 
 ; In: A = speed, HL = phase, E = x start. The first sprite is already selected.
 Rain_Layer:
@@ -134,6 +131,32 @@ Irq_Handler:
         LD      SP,(Irq_SaveSP)
         EI
         RETI
+; The end of Rain_Tick (no room for it below the handler). In: as for Rain_Layer, far layer.
+; The distant snow then takes over the second half of the far sprites.
+Rain_Tail:
+        CALL    Rain_Layer
+        LD      A,(Rain_Deep)
+        OR      A
+        JR      Z,Rain_TailOut
+        NEXTREG $34,RAIN_SPRITE + RAIN_COUNT + RAIN_COUNT / 2
+        LD      HL,Rain_DeepPhase
+        ADD     A,(HL)
+        CP      RAIN_HEIGHT
+        JR      C,Rain_DeepStore
+        SUB     RAIN_HEIGHT
+Rain_DeepStore:
+        LD      (HL),A
+        LD      L,A
+        LD      H,89                            ; x of the first flake
+        LD      BC,RAIN_COUNT / 2 * 256 + 97
+        CALL    Rain_Drop
+Rain_TailOut:
+        POP     DE
+        POP     BC
+        RET
+Rain_Deep:      DEFB    0                       ; speed of the distant snow, 0 = none
+Rain_DeepPhase: DEFB    0
+
 Irq_End:
         ASSERT  Irq_Handler == IRQ_VEC * 257, "handler must sit at the address every table byte points to"
         ASSERT  Irq_Table / 256 == IRQ_TABLE_HI, "table is not on the page the I register names"
