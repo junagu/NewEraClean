@@ -34,6 +34,7 @@ Game_Keys:
         CALL    Rain_Light
         CALL    Cloud_Key
         CALL    Weather_Step
+        CALL    Snow_Step
         CALL    Weather_Report
         CALL    Cloud_Light
         CALL    Cloud_Drift
@@ -756,6 +757,91 @@ Weather_Types:  DEFB    0,0, 3,1, 4,1, 5,2, 1,1 ; level (1 = fair), least wind (
 Weather_Auto:   DEFB    1                       ; automatic from the start
 Weather_Period: DEFW    $FFFF
 
+; ------------------------------------------------------------
+; Lying snow, by date only. A spell is 64 periods (about 2.8 days); each takes one of eight
+; states from its season's row (0 none, 1 hills, 2 everywhere). SPACE forces a state for
+; testing: by date, none, hills, everywhere.
+; ------------------------------------------------------------
+SNOW_HILLS      EQU     16                      ; first snowy ramp on the hills: about 210 m up
+SNOW_ALL        EQU     4                       ; all land
+
+Snow_Step:
+        LD      BC,$7FFE                        ; SPACE
+        IN      A,(C)
+        CPL
+        AND     1
+        LD      HL,Snow_KeyPrev
+        CP      (HL)
+        JR      Z,Snow_Time
+        LD      (HL),A
+        OR      A
+        JR      Z,Snow_Time
+        LD      A,(Snow_Force)
+        INC     A
+        AND     3
+        LD      (Snow_Force),A
+Snow_Time:
+        LD      HL,(T_STATE)
+        LD      A,(T_STATE + 2)
+        ADD     HL,HL
+        RLA
+        ADD     HL,HL
+        RLA
+        LD      L,H
+        LD      H,A                             ; HL = the period
+        LD      DE,(Snow_Period)
+        OR      A
+        SBC     HL,DE
+        ADD     HL,DE
+        JR      Z,Snow_Choose
+        LD      (Snow_Period),HL
+        CALL    Weather_SetSeason               ; keeps HL
+        ADD     HL,HL
+        ADD     HL,HL                           ; H = the spell
+        LD      D,H
+        LD      E,157
+        MUL     D,E
+        LD      A,D
+        XOR     E
+        RLCA
+        RLCA
+        RLCA
+        AND     7
+        LD      E,A
+        LD      A,(Weather_Season)
+        ADD     A,A
+        ADD     A,A
+        ADD     A,A
+        ADD     A,E
+        LD      HL,Snow_Seasons
+        ADD     HL,A
+        LD      A,(HL)
+        LD      (Snow_Date),A
+Snow_Choose:
+        LD      A,(Snow_Force)
+        DEC     A
+        JP      P,Snow_Set
+        LD      A,(Snow_Date)
+Snow_Set:
+        LD      (Snow_State),A
+        LD      HL,Snow_Lines
+        ADD     HL,A
+        LD      A,(HL)
+        LD      (Snow_Want),A                   ; Cloud_Relight (main memory) repaints
+        RET
+
+Snow_Seasons:
+        DEFB    0,0,0,1,1,1,2,2                 ; winter
+        DEFB    0,0,0,0,0,0,1,1                 ; spring
+        DEFB    0,0,0,0,0,0,0,0                 ; summer
+        DEFB    0,0,0,0,0,0,0,0                 ; autumn
+Snow_Lines:     DEFB    $FF,SNOW_HILLS,SNOW_ALL
+Snow_Period:    DEFW    $FFFF
+Snow_Date:      DEFB    0
+Snow_State:     DEFB    0
+Snow_Force:     DEFB    0
+Snow_KeyPrev:   DEFB    0
+
 ; The debug line, built here and printed by Development_DrawText (which cannot see this page).
 ; "A 0016/0016 L3 WE S2": A = automatic, M = manual; period now / period last used (hex);
 ; cloud level; wind from (16ths, hex); strength.
@@ -824,6 +910,15 @@ Report_Level:
         INC     HL
         LD      A,(HL)
         CALL    Report_Char
+        LD      A,(Snow_Force)
+        OR      A
+        LD      A,":"                           ; by date
+        JR      Z,Snow_Mark
+        LD      A,"!"                           ; forced with SPACE
+Snow_Mark:
+        CALL    Report_Char
+        LD      A,(Snow_State)
+        CALL    Report_Nibble
         LD      A,C
         OR      A
         RET     Z

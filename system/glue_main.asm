@@ -662,6 +662,7 @@ Glue_Mix:
 ; register sequence, so the frame counter does not lose ticks.  Clobbers AF, BC, DE, HL, IX; keeps IY.
 Glue_BlendBlock:
         LD      (Glue_BlendFirst),A
+        LD      (Snow_Index),A
         LD      A,B
         LD      (Glue_BlendCount),A
         PUSH    HL
@@ -753,6 +754,7 @@ Glue_Blend_Col:
         LD      A,(Glue_OutByte)
         OR      D                               ; byte 1 = RRRGGGBB
         LD      D,A
+        CALL    Snow_Apply
         DI
         DEC     B
         LD      A,$44

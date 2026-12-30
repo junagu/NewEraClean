@@ -332,7 +332,7 @@ Development_DrawText:
         LD      A,DEVELOPMENT_TEXT_COLOUR
         CALL    Font_SetColour
 
-        LD      HL,120
+        LD      HL,104
         LD      C,144
         CALL    Font_SetPosition
         LD      HL,Weather_Text
@@ -620,8 +620,56 @@ Game_Idle:
         CALL    MMU_RestorePage
         JP      Cloud_Relight
 
-Weather_Text:   DEFS    24,0                    ; filled by Weather_Report (system/game.asm)
+Weather_Text:   DEFS    28,0                    ; filled by Weather_Report (system/game.asm)
 Cloud_On:       DEFB    0               ; 1 = overcast (system/game.asm)
+
+; Lying snow. Glue_BlendBlock passes every colour through here: D = RRRGGGBB, E = blue 0..7.
+; Land ramps from Snow_From upwards turn to snow; the shade comes from the brighter of red and
+; green, so light, time of day and cloud still show. Water (ramps 0..3) and sky are left alone.
+Snow_Apply:
+        PUSH    HL
+        LD      HL,Snow_Index
+        LD      A,(HL)                          ; the palette entry being written
+        INC     (HL)
+        CP      PALETTE_TERRAIN_ENTRY_COUNT     ; the terrain block starts at entry 0
+        JR      C,.ramp                         ; its ramp is the low 5 bits
+        SUB     MESH_LINE_FIRST
+        CP      8
+        JR      NC,.done                        ; not a contour line either
+        ADD     A,A
+        ADD     A,A
+        ADD     A,2                             ; a line takes its group's ramp 4g + 2
+.ramp:  AND     31
+        LD      HL,Snow_From
+        CP      (HL)
+        JR      C,.done
+        LD      A,D
+        RRCA
+        RRCA
+        AND     7
+        LD      L,A                             ; L = green
+        LD      A,D
+        RLCA
+        RLCA
+        RLCA
+        AND     7                               ; A = red
+        CP      L
+        JR      NC,.shade
+        LD      A,L
+.shade: ADD     A,A
+        LD      HL,Snow_Shades
+        ADD     HL,A
+        LD      D,(HL)
+        INC     HL
+        LD      E,(HL)
+.done:  POP     HL
+        RET
+
+Snow_Shades:    ; RRRGGGBB, blue: from moonless night to full day
+        DEFB    $00,1, $49,3, $6E,4, $92,5, $B7,6, $DB,7, $DF,7, $FF,7
+Snow_Want:      DEFB    $FF             ; first snowy ramp, set by system/game.asm ($FF = none)
+Snow_From:      DEFB    $FF             ; the one the colours on screen were made with
+Snow_Index:     DEFB    0
 
 ; Cloud dims the land: Glue_BlendBlock mixes each colour channel (0..7) through Cloud_Mix.
 Cloud_Mix:                              ; as Glue_Mix, then looked up in the row for the cloud level
@@ -636,10 +684,16 @@ Cloud_Mix:                              ; as Glue_Mix, then looked up in the row
 ; When the cloud level has changed: pick the row and write the land colours again.
 ; Not for the game page to call: the palette routines map slot 1.
 Cloud_Relight:
+        LD      A,(Snow_Want)
+        LD      HL,Snow_From
+        CP      (HL)
+        LD      (HL),A
         LD      A,(Cloud_On)
         LD      HL,Dim_Level
+        JR      NZ,.relight                     ; the snow line moved (the LDs keep the flags)
         CP      (HL)
         RET     Z
+.relight:
         LD      (HL),A
         OR      A
         JR      Z,.row
