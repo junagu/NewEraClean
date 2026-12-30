@@ -61,11 +61,13 @@ Rain_Tick:
         NEXTREG $34,RAIN_SPRITE
         LD      HL,Rain_Phase
         LD      E,31                            ; x of the first drop
+Rain_SetSpeed:                                  ; patched by Snow_Fall
         LD      A,RAIN_SPEED
         CALL    Rain_Layer
         NEXTREG $34,RAIN_SPRITE + RAIN_COUNT
         LD      HL,Rain_FarPhase
         LD      E,151
+Rain_SetFarSpeed:
         LD      A,RAIN_FAR_SPEED
         CALL    Rain_Layer
         POP     DE

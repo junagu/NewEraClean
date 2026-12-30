@@ -762,7 +762,7 @@ Weather_Period: DEFW    $FFFF
 ; states from its season's row (0 none, 1 hills, 2 everywhere). SPACE forces a state for
 ; testing: by date, none, hills, everywhere.
 ; ------------------------------------------------------------
-SNOW_HILLS      EQU     16                      ; first snowy ramp on the hills: about 210 m up
+SNOW_HILLS      EQU     17                      ; first fully snowy ramp on the hills: about 250 m up
 SNOW_ALL        EQU     4                       ; all land
 
 Snow_Step:
@@ -978,12 +978,31 @@ Sun_Darkness:
 
 ; The rain's colour follows the Sun: redraws the two drop patterns when the darkness changes.
 Rain_Light:
+        CALL    Snow_Fall
         CALL    Sun_Darkness
         LD      A,(Rain_Dark)
         CP      B
         RET     Z
         LD      A,B
         LD      (Rain_Dark),A
+        LD      A,(Snow_Falling)
+        OR      A
+        JR      Z,Rain_Streaks
+        LD      A,B
+        LD      HL,Snow_NearRamp
+        ADD     HL,A
+        LD      E,(HL)
+        LD      A,RAIN_SPRITE
+        LD      HL,Snow_NearFlakes
+        CALL    Snow_Pattern
+        LD      A,(Rain_Dark)
+        LD      HL,Snow_FarRamp
+        ADD     HL,A
+        LD      E,(HL)
+        LD      A,RAIN_FAR_PATTERN
+        LD      HL,Snow_FarFlakes
+        JP      Snow_Pattern
+Rain_Streaks:
         LD      HL,Rain_NearRamp
         ADD     HL,A
         LD      E,(HL)                          ; E = colour
@@ -1034,6 +1053,62 @@ Rain_Pattern:
 .next:  INC     D
         JR      NZ,.pixel
         RET
+
+; Falling snow: whenever it would rain and snow is lying. 0 rain, 1 snow, 2 blizzard (storm).
+Snow_Fall:
+        LD      A,(Snow_State)
+        OR      A
+        JR      Z,Snow_Kind
+        LD      A,(Cloud_On)
+        CP      5
+        LD      A,1
+        JR      C,Snow_Kind
+        INC     A
+Snow_Kind:
+        LD      HL,Snow_Falling
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        ADD     A,A
+        LD      HL,Snow_Speeds
+        ADD     HL,A
+        LD      A,(HL)
+        LD      (Rain_SetSpeed + 1),A
+        INC     HL
+        LD      A,(HL)
+        LD      (Rain_SetFarSpeed + 1),A
+        LD      A,$FF
+        LD      (Rain_Dark),A                   ; draw the patterns again
+        RET
+
+; In: A = pattern, E = colour, HL = ten pixel positions (row * 16 + column).
+Snow_Pattern:
+        LD      BC,$303B
+        OUT     (C),A
+        LD      C,$5B                           ; only the low byte of the port counts
+        LD      D,0
+.pixel: PUSH    HL
+        LD      A,D
+        LD      B,10
+.find:  CP      (HL)
+        JR      Z,.on
+        INC     HL
+        DJNZ    .find
+        LD      A,RAIN_CLEAR
+        JR      .put
+.on:    LD      A,E
+.put:   OUT     (C),A
+        POP     HL
+        INC     D
+        JR      NZ,.pixel
+        RET
+
+Snow_Speeds:    DEFB    RAIN_SPEED,RAIN_FAR_SPEED, 2,1, 3,2    ; near, far: rain, snow, blizzard
+Snow_NearRamp:  DEFB    $FF,$DB,$B6,$92,$6D     ; day .. night
+Snow_FarRamp:   DEFB    $DB,$B6,$92,$6D,$49
+Snow_NearFlakes: DEFB   $13,$22,$23,$24,$33, $9B,$AA,$AB,$AC,$BB    ; two small crosses
+Snow_FarFlakes: DEFB    $35,$36,$45,$46, $BD,$BE,$CD,$CE, $35,$35  ; two dots
+Snow_Falling:   DEFB    0
 
 Rain_NearRamp:  DEFB    $B7,$92,$6D,$25,$00     ; day .. night
 Rain_FarRamp:   DEFB    $92,$6D,$49,$25,$00

@@ -642,7 +642,44 @@ Snow_Apply:
 .ramp:  AND     31
         LD      HL,Snow_From
         CP      (HL)
-        JR      C,.done
+        JR      NC,.full
+        CP      SNOW_DUST
+        JR      NZ,.done
+        LD      A,(HL)
+        CP      SNOW_DUST + 1                   ; only the hills have a dusted band
+        JR      NZ,.done
+        PUSH    BC
+        LD      B,D
+        LD      C,E                             ; B, C = the bare ground
+        CALL    Snow_Colour
+        LD      A,E                             ; halfway between the two
+        ADD     A,C
+        SRL     A
+        LD      E,A                             ; blue 0..7
+        LD      A,D
+        XOR     B
+        AND     $DA                             ; drop each field's low bit, then halve
+        RRCA
+        LD      L,A
+        LD      A,D
+        AND     B
+        ADD     A,L                             ; red and green averaged
+        AND     $FC
+        LD      D,A
+        LD      A,E
+        SRL     A
+        OR      D
+        LD      D,A
+        POP     BC
+        JR      .done
+.full:  CALL    Snow_Colour
+.done:  POP     HL
+        RET
+
+SNOW_DUST       EQU     16                      ; the ramp under the hill snow line (about 210 to 250 m)
+
+; In: D, E = the ground colour. Out: the snow colour for it. Clobbers AF, HL.
+Snow_Colour:
         LD      A,D
         RRCA
         RRCA
@@ -662,7 +699,6 @@ Snow_Apply:
         LD      D,(HL)
         INC     HL
         LD      E,(HL)
-.done:  POP     HL
         RET
 
 Snow_Shades:    ; RRRGGGBB, blue: from moonless night to full day
