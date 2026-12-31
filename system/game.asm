@@ -29,10 +29,14 @@ RAIN_COLOUR             EQU     $B7             ; pale blue (RRRGGGBB)
 RAIN_CLEAR              EQU     $E3             ; sprite transparent colour
 
 Game_Keys:
-        CALL    Wind_Keys
+        IF DEBUG_KEYS
+        CALL    Wind_Keys                       ; keys 8 9
+        ENDIF
         CALL    Wind_Apply
         CALL    Rain_Light
-        CALL    Cloud_Key
+        IF DEBUG_KEYS
+        CALL    Cloud_Key                       ; ENTER
+        ENDIF
         CALL    Weather_Step
         CALL    Snow_Step
         CALL    Weather_Report
@@ -40,6 +44,7 @@ Game_Keys:
         CALL    Cloud_Drift
         CALL    Fair_Light
         CALL    Foam_Animate
+        IF DEBUG_KEYS
         LD      BC,$DFFE
         IN      A,(C)
         CPL
@@ -54,6 +59,9 @@ Game_Keys:
         OR      A
         JR      NZ,Rain_Stop
         ; fall through
+        ELSE
+        RET
+        ENDIF
 
 Rain_Start:
         DI                                      ; the interrupt selects sprites too
@@ -769,6 +777,7 @@ SNOW_HILLS      EQU     17                      ; first fully snowy ramp on the 
 SNOW_ALL        EQU     4                       ; all land
 
 Snow_Step:
+        IF DEBUG_KEYS
         LD      BC,$7FFE                        ; SPACE
         IN      A,(C)
         CPL
@@ -783,6 +792,7 @@ Snow_Step:
         INC     A
         AND     3
         LD      (Snow_Force),A
+        ENDIF
 Snow_Time:
         LD      HL,(T_STATE)
         LD      A,(T_STATE + 2)
