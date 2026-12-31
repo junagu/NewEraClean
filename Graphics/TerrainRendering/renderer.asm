@@ -1509,6 +1509,7 @@ Renderer3D_Mesh_BankLoop:
         LD      BC,63
         LD      (HL),MESH_VIEW_ROWS - 1
         LDIR
+        CALL    Foam_Reset
 
         ; This bank's part of each row starts 4 points (8 bytes) per bank
         ; into the row; rows are MESH_COLUMNS * 2 bytes apart.
@@ -1645,6 +1646,7 @@ Renderer3D_Mesh_Seg_Hid:
         DEC     IXL
         JR      NZ,Renderer3D_Mesh_Seg_Hid
 
+        CALL    Foam_Hidden
         LD      A,B                             ; all hidden: on to the next segment
         ADD     A,16
         LD      B,A
@@ -1725,7 +1727,7 @@ Renderer3D_Mesh_Seg_Land:
         INC     HL
         LD      (Renderer3D_Mesh_RowPtr),HL
 
-        CALL    Renderer3D_Mesh_Segment         ; plots 16 pixels, B += 16
+        CALL    Foam_Segment         ; plots 16 pixels, B += 16
 Renderer3D_Mesh_Seg_Next:
 
         LD      A,(Renderer3D_Mesh_SegCount)

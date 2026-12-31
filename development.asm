@@ -631,6 +631,13 @@ Snow_Apply:
         LD      HL,Snow_Index
         LD      A,(HL)                          ; the palette entry being written
         INC     (HL)
+        CP      3                               ; keep the two spume colours as they are blended
+        JR      NZ,.not3
+        LD      (Foam_Blue),DE
+.not3:  CP      35
+        JR      NZ,.not35
+        LD      (Foam_White),DE
+.not35:
         CP      PALETTE_TERRAIN_ENTRY_COUNT     ; the terrain block starts at entry 0
         JR      C,.ramp                         ; its ramp is the low 5 bits
         SUB     MESH_LINE_FIRST
@@ -701,11 +708,105 @@ Snow_Colour:
         LD      E,(HL)
         RET
 
+Foam_Blue:      DEFB    7,$77                   ; blue 0..7, then RRRGGGBB (refreshed by Snow_Apply)
+Foam_White:     DEFB    7,$FF
 Snow_Shades:    ; RRRGGGBB, blue: from moonless night to full day
         DEFB    $00,1, $49,3, $6E,4, $92,5, $B7,6, $DB,7, $DF,7, $FF,7
 Snow_Want:      DEFB    $FF             ; first snowy ramp, set by system/game.asm ($FF = none)
 Snow_From:      DEFB    $FF             ; the one the colours on screen were made with
 Snow_Index:     DEFB    0
+
+; Sea spume, in place of Renderer3D_Mesh_Segment (B = column in the bank): a broken pale line
+; where one row's sea meets the next row's low ground, in front of it or behind it. It lives
+; here because the renderer has almost no room before its aligned tables.
+; Kinds: 0 other, 1 sea, 2 low ground (under about 20 m), $FF nothing yet.
+FOAM_TOP        EQU     3                       ; terrain ramp 3, light 0
+FOAM_LOW        EQU     35                      ; terrain ramp 3, light 1
+
+Foam_Reset:                                     ; a new bank of columns. Clobbers HL.
+        LD      HL,$FFFF
+        LD      (Foam_Prev),HL
+        LD      (Foam_Prev + 2),HL
+        RET
+
+Foam_Hidden:                                    ; this row's segment is out of sight
+        LD      A,B
+        SWAPNIB
+        AND     3
+        LD      HL,Foam_Prev
+        ADD     HL,A
+        LD      (HL),0
+        RET
+
+Foam_Segment:
+        LD      A,(Renderer3D_Mesh_ShadeAcc + 1)        ; the shade at the start
+        LD      E,1
+        CP      8
+        JR      C,.kind                         ; sea
+        LD      E,0
+        CP      32
+        JR      C,.kind                         ; lake or river
+        CP      56
+        JR      NC,.kind                        ; higher ground
+        LD      E,2
+.kind:  LD      A,B
+        SWAPNIB
+        AND     3                               ; which of the bank's four segments
+        LD      HL,Foam_Prev
+        ADD     HL,A
+        LD      A,(HL)
+        LD      (HL),E
+        ADD     A,E
+        CP      3                               ; only sea (1) with low ground (2)
+        JP      NZ,Renderer3D_Mesh_Segment
+        PUSH    DE                              ; E = this row's kind
+        PUSH    BC                              ; B = first column
+        LD      HL,Renderer3D_Mesh_Top
+        LD      A,B
+        ADD     HL,A
+        LD      DE,Foam_Old
+        LD      BC,16
+        LDIR                                    ; the tops before this row is drawn
+        POP     BC
+        PUSH    BC
+        CALL    Renderer3D_Mesh_Segment
+        POP     HL                              ; H = first column
+        POP     DE
+        PUSH    BC                              ; B has moved on 16
+        LD      B,H
+        DEC     E                               ; 0 = sea in front of us now, 1 = land now
+        LD      HL,Foam_Old
+.column:
+        PUSH    HL
+        LD      HL,Renderer3D_Mesh_Top
+        LD      A,B
+        ADD     HL,A
+        LD      A,(HL)
+        POP     HL
+        CP      (HL)
+        JR      NC,.next                        ; nothing drawn in this column
+        LD      A,(HL)
+        ADD     A,E
+        ADD     A,E
+        DEC     A                               ; the upper of the two sea rows at the join
+        LD      C,A
+        PUSH    HL
+        LD      H,B
+        LD      L,C
+        LD      (HL),FOAM_TOP
+        INC     L
+        LD      (HL),FOAM_LOW
+        POP     HL
+.next:  INC     HL
+        INC     B
+        LD      A,B
+        AND     15
+        JR      NZ,.column
+        POP     BC
+        RET
+
+Foam_Prev:      DEFS    4,$FF
+Foam_Old:       DEFS    16,0
 
 ; Cloud dims the land: Glue_BlendBlock mixes each colour channel (0..7) through Cloud_Mix.
 Cloud_Mix:                              ; as Glue_Mix, then looked up in the row for the cloud level

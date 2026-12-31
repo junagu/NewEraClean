@@ -39,6 +39,7 @@ Game_Keys:
         CALL    Cloud_Light
         CALL    Cloud_Drift
         CALL    Fair_Light
+        CALL    Foam_Animate
         LD      BC,$DFFE
         IN      A,(C)
         CPL
@@ -843,6 +844,45 @@ Snow_Date:      DEFB    0
 Snow_State:     DEFB    0
 Snow_Force:     DEFB    0
 Snow_KeyPrev:   DEFB    0
+
+; The spume moves by colour alone: every 32 frames the two spume entries change places.
+Foam_Animate:
+        LD      A,(Irq_Frames)
+        AND     $20
+        LD      HL,Foam_Phase
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        LD      HL,Foam_Blue                    ; HL: for the upper line, DE: for the lower
+        LD      DE,Foam_White
+        OR      A
+        JR      Z,.write
+        EX      DE,HL
+.write: LD      BC,$243B
+        LD      A,$43
+        OUT     (C),A
+        INC     B
+        IN      A,(C)
+        PUSH    AF
+        NEXTREG $43,$10                         ; first Layer 2 palette
+        NEXTREG $40,FOAM_TOP
+        CALL    Foam_Put
+        NEXTREG $40,FOAM_LOW
+        EX      DE,HL
+        CALL    Foam_Put
+        POP     AF
+        NEXTREG $43,A
+        RET
+Foam_Put:                                       ; HL = blue, RRRGGGBB. Keeps HL, DE.
+        INC     HL
+        LD      A,(HL)
+        NEXTREG $44,A
+        DEC     HL
+        LD      A,(HL)
+        AND     1
+        NEXTREG $44,A
+        RET
+Foam_Phase:     DEFB    $FF
 
 ; The debug line, built here and printed by Development_DrawText (which cannot see this page).
 ; "A 0016/0016 L3 WE S2": A = automatic, M = manual; period now / period last used (hex);
