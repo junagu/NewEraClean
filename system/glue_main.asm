@@ -108,8 +108,7 @@ Development_Clock_Go:
         LD      A,1
         RET
 
-        IF DEBUG_TEXT
-; Debug text: "Time hh:mm" (local solar time) and "Y4143 M07 D09" (calendar date).
+; Interface: "Time hh:mm" (local solar time) and "Y4143 M07 D09" (calendar date).
 ; The date is recomputed only when the day number T / 1440 changes (Calendar_GetDate is slow).
 Development_DrawClock:
         LD      A,DEVELOPMENT_TEXT_COLOUR
@@ -224,7 +223,6 @@ Development_Print2D:
 Development_Print2D_Num:
         JP      Font_PrintNumber
 
-        ENDIF
 Development_Rate:       DEFW    1,125           ; game minutes = frames * 1 / 125
 Development_Elapsed:    DEFW    0
 Development_LastFrames: DEFW    0
@@ -234,7 +232,6 @@ Development_DayNo:      DEFB    $FF,$FF,$FF,$FF
 Development_SaveT:      DEFB    0,0,0,0
 DEVELOPMENT_DATE_SHIFT  EQU     652
 
-        IF DEBUG_TEXT
 Development_Text_Time:
         DEFB    "Time ",0
 Development_Text_Colon:
@@ -251,7 +248,6 @@ Development_Text_YearDay:
         DEFB    " Year Day",0
 Development_Text_LeapDay:
         DEFB    " Leap Day",0
-        ENDIF
 
 ; ------------------------------------------------------------
 ; The calendar (merge step 4a).

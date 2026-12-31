@@ -22,7 +22,7 @@
 ; ============================================================
 
 ; Debug switches (see patch_debug.py): set DEBUG to 0 for a build without the debug keys, text and readout.
-DEBUG                   EQU     1
+DEBUG                   EQU     0
 DEBUG_KEYS              EQU     DEBUG           ; L, M, J, K, S
 DEBUG_TEXT              EQU     DEBUG           ; every text line except the compass
 DEBUG_STATS             EQU     DEBUG           ; the frame-time readout
@@ -323,20 +323,17 @@ Development_DrawText:
         RET     NZ                              ; key H: text hidden
 
         CALL    Development_DrawCompass
+        CALL    Development_DrawClock           ; time and date
+        IF DEBUG_STATS
+        CALL    Stats_Draw                      ; clock rate and frame times
+        ENDIF
         IF DEBUG_TEXT
         CALL    Development_DrawSun
-        CALL    Development_DrawClock
         CALL    Development_DrawMoon
-        CALL    Stats_Draw                      ; clock rate and frame times
+        ENDIF
 
         LD      A,DEVELOPMENT_TEXT_COLOUR
         CALL    Font_SetColour
-
-        LD      HL,104
-        LD      C,144
-        CALL    Font_SetPosition
-        LD      HL,Weather_Text
-        CALL    Font_PrintString
 
         LD      HL,4
         LD      C,24
@@ -352,6 +349,27 @@ Development_DrawText:
         CALL    Font_PrintTenths
 
         LD      HL,Development_Text_Metres
+        CALL    Font_PrintString
+
+        ; Fourth line: the place last jumped to with T / G.
+        LD      HL,4
+        LD      C,54
+        CALL    Font_SetPosition
+        LD      HL,Development_Text_Place
+        CALL    Font_PrintString
+        LD      A,(Development_TileIndex)
+        INC     A
+        JR      Z,Development_Text_NoPlace      ; $FF: no jump yet, leave the name blank
+        DEC     A
+        CALL    Development_TilePtr             ; the name is the start of the entry
+        CALL    Font_PrintString
+Development_Text_NoPlace:
+
+        IF DEBUG_TEXT
+        LD      HL,104
+        LD      C,144
+        CALL    Font_SetPosition
+        LD      HL,Weather_Text
         CALL    Font_PrintString
 
         ; Second line: the lighting phase name (6 bytes per name).
@@ -383,20 +401,6 @@ Development_DrawText:
         LD      C,A
         CALL    Terrain_GridRef                 ; HL = "SD 960 788"
         CALL    Font_PrintString
-
-        ; Fourth line: the place last jumped to with T / G.
-        LD      HL,4
-        LD      C,54
-        CALL    Font_SetPosition
-        LD      HL,Development_Text_Place
-        CALL    Font_PrintString
-        LD      A,(Development_TileIndex)
-        INC     A
-        JR      Z,Development_Text_NoPlace      ; $FF: no jump yet, leave the name blank
-        DEC     A
-        CALL    Development_TilePtr             ; the name is the start of the entry
-        CALL    Font_PrintString
-Development_Text_NoPlace:
 
         IF PI_BRIDGE
         CALL    Pi_DrawStatus                   ; the Pi comparison result (row 144)

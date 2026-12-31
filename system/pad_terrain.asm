@@ -1,15 +1,15 @@
 ; Data moved out of development.asm to fill alignment padding (patch_pad). If this and what is
 ; before it outgrow the gap, the aligned block moves up a whole page: check the padding DISPLAY.
 
-        IF DEBUG_TEXT
 Development_Text_Height:
         DEFB    "Height ",0
 Development_Text_Metres:
         DEFB    " m",0
-Development_Text_Tile:
-        DEFB    "Grid ",0
 Development_Text_Place:
         DEFB    "Jump ",0
+        IF DEBUG_TEXT
+Development_Text_Tile:
+        DEFB    "Grid ",0
 Development_Text_Back:
         DEFB    "Back ",0
 Development_Text_None:
