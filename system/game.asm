@@ -1083,15 +1083,35 @@ Rain_Pattern:
         LD      BC,$005B
         LD      D,0                             ; D = pixel 0..255, row in the top nibble
 .pixel: LD      A,D
-        CP      H
-        JR      NC,.clear
-        AND     L
-        JR      NZ,.clear
-        PUSH    DE
+        CALL    Rain_OnStreak                   ; first streak: from row 0, column 1
+        JR      Z,.on
         LD      A,D
+        ADD     A,H                             ; second: 16 - (H / 16) rows lower
+        XOR     8                               ; and 8 columns across
+        CALL    Rain_OnStreak
+        JR      Z,.on
+        LD      A,RAIN_CLEAR
+        OUT     (C),A
+        JR      .next
+.on:    OUT     (C),E
+.next:  INC     D
+        JR      NZ,.pixel
+        RET
+
+; In: A = pixel, H = pixels used, L = row bit left out. Z = on the streak. Clobbers A.
+Rain_OnStreak:
+        CP      H
+        JR      NC,.off
+        PUSH    DE
+        LD      E,A
+        AND     L
+        JR      NZ,.out
+        LD      A,E
         SWAPNIB
         AND     15
         LD      D,A                             ; row
+        LD      A,E
+        PUSH    AF                              ; the pixel
         LD      A,(Rain_SetSlope + 1)
         LD      E,A
         MUL     D,E
@@ -1099,22 +1119,19 @@ Rain_Pattern:
         AND     15
         LD      E,A
         LD      A,D
-        ADD     A,4
+        INC     A
         XOR     E                               ; the streak's column in this row
-        POP     DE
-        XOR     D
+        LD      E,A
+        POP     AF
+        XOR     E
         AND     15
-        JR      NZ,.clear
-        OUT     (C),E
-        JR      .next
-.clear: LD      A,RAIN_CLEAR
-        OUT     (C),A
-.next:  INC     D
-        JR      NZ,.pixel
+.out:   POP     DE
+        RET
+.off:   OR      1                               ; NZ
         RET
 
 ; Falling snow: whenever it is raining and snow lies. 0 rain, 1 snow, 2 blizzard (storm).
-; Three depths out of the same 96 sprites: near flakes, then the far layer split into a
+; Three depths out of the same 48 sprites: near flakes, then the far layer split into a
 ; middle half and a distant half (which the interrupt moves on its own, see Rain_Tail).
 RAIN_DEEP_PATTERN EQU   21
 Snow_Fall:
@@ -1153,7 +1170,7 @@ Snow_Kind:
         OR      A
         RET     Z
         LD      A,E                             ; D = near sprites to show
-        LD      D,16                            ; snow
+        LD      D,8                             ; snow
         CP      1
         JR      Z,Snow_Show
         LD      D,RAIN_COUNT                    ; blizzard
@@ -1189,7 +1206,7 @@ Snow_Show:
         EI
         RET
 
-; In: A = pattern, E = colour, HL = ten pixel positions (row * 16 + column).
+; In: A = pattern, E = colour, HL = 20 pixel positions (row * 16 + column).
 Snow_Pattern:
         LD      BC,$303B
         OUT     (C),A
@@ -1197,7 +1214,7 @@ Snow_Pattern:
         LD      D,0
 .pixel: PUSH    HL
         LD      A,D
-        LD      B,10
+        LD      B,20
 .find:  CP      (HL)
         JR      Z,.on
         INC     HL
@@ -1213,11 +1230,14 @@ Snow_Pattern:
 
 Snow_Speeds:    DEFB    RAIN_SPEED,RAIN_FAR_SPEED,0, 3,2,1, 4,3,2  ; near, middle, distant: rain, snow, blizzard
 Snow_DeepRamp:  DEFB    $B6,$92,$6D,$49,$25
-Snow_DeepFlakes: DEFB   $37,$C2,$37,$C2,$37,$C2,$37,$C2,$37,$C2     ; two single pixels
+Snow_DeepFlakes: DEFB   $37,$C2,$0C,$99,$37,$C2,$0C,$99,$37,$C2   ; four single pixels
+                DEFB    $0C,$99,$37,$C2,$0C,$99,$37,$C2,$0C,$99
 Snow_NearRamp:  DEFB    $FF,$DB,$B6,$92,$6D     ; day .. night
 Snow_FarRamp:   DEFB    $DB,$B6,$92,$6D,$49
-Snow_NearFlakes: DEFB   $13,$22,$23,$24,$33, $9B,$AA,$AB,$AC,$BB    ; two small crosses
-Snow_FarFlakes: DEFB    $35,$36,$45,$46, $BD,$BE,$CD,$CE, $35,$35  ; two dots
+Snow_NearFlakes: DEFB   $13,$22,$23,$24,$33, $9B,$AA,$AB,$AC,$BB    ; four small crosses
+                DEFB    $4C,$5B,$5C,$5D,$6C, $C4,$D3,$D4,$D5,$E4
+Snow_FarFlakes: DEFB    $35,$36,$45,$46, $BD,$BE,$CD,$CE           ; four dots
+                DEFB    $1B,$1C,$2B,$2C, $92,$93,$A2,$A3, $35,$35,$35,$35
 Snow_Falling:   DEFB    0
 
 Rain_NearRamp:  DEFB    $B7,$92,$6D,$25,$00     ; day .. night

@@ -43,7 +43,7 @@ Irq_Install:
 ; Rain. It lives here because the interrupt runs whatever is paged in. It writes the sprites through
 ; NextRegs only, so it does not disturb a sprite upload through port $303B that it interrupts.
 RAIN_SPRITE     EQU     18                      ; first sprite and the pattern (0..17 = mini map)
-RAIN_COUNT      EQU     48
+RAIN_COUNT      EQU     24
 RAIN_HEIGHT     EQU     192
 RAIN_SPEED      EQU     6                       ; lines per video frame
 
