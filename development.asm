@@ -1441,7 +1441,11 @@ Development_Cos:
         ; INCLUDE "pi_glue.asm"                   ; the resident part of the Pi bridge (about 200 bytes)
         ; ENDIF
 GLUE_END:
+        IF DEBUG_TEXT
 TILE_MAP_START          EQU $5578       ; tile map rows 3..18 (40 bytes each), up to $57F7
+        ELSE
+TILE_MAP_START          EQU $5738       ; tile map rows 27..31, up to $57FF
+        ENDIF
 TILE_FONT               EQU $5800       ; the font: also the tile definitions (1 bit per pixel)
         ASSERT GLUE_END <= TILE_MAP_START, "Glue code runs into the tile map"
         DISPLAY "Glue code ends at: ", /A, GLUE_END

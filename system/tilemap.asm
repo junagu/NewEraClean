@@ -6,11 +6,23 @@
 ; 10 pixels apart in the callers (24, 34 .. 144); line k is shown in tile row 3 + k. A frame's text is built in
 ; Tilemap_Shadow and copied to the map after the flip, so it does not flicker and short lines leave nothing behind.
 
-TILE_MAP_BASE           EQU TILE_MAP_START - 3 * 40             ; row 0
+TILE_MAP_BASE           EQU TILE_MAP_START - TEXT_MAP_ROW * 40  ; row 0
 TILE_DEF_BASE           EQU TILE_FONT - 32 * 8                  ; tile 0
 TEXT_TILE_Y             EQU 24                                  ; Y of the first text line
 TEXT_TILE_PITCH         EQU 10                                  ; Y step between the callers' lines
-TEXT_TILE_ROWS          EQU 13
+        IF DEBUG_TEXT
+TEXT_TILE_ROWS          EQU 13                                  ; rows built each frame
+TEXT_MAP_ROW            EQU 3                                   ; tile row at TILE_MAP_START
+TEXT_CLEAR_ROWS         EQU 16
+TEXT_CLIP_TOP           EQU 24
+TEXT_CLIP_BOTTOM        EQU 151
+        ELSE                                                    ; the bottom border
+TEXT_TILE_ROWS          EQU 5
+TEXT_MAP_ROW            EQU 27
+TEXT_CLEAR_ROWS         EQU 5
+TEXT_CLIP_TOP           EQU 216
+TEXT_CLIP_BOTTOM        EQU 255
+        ENDIF
 
         ASSERT (TILE_MAP_BASE & $FF) == 0 && (TILE_DEF_BASE & $FF) == 0, "tilemap bases must be on 256 byte boundaries"
 
@@ -18,7 +30,7 @@ TEXT_TILE_ROWS          EQU 13
 Tilemap_Init:
         LD      HL,TILE_MAP_START               ; rows 3..18 all spaces
         LD      DE,TILE_MAP_START + 1
-        LD      BC,16 * 40 - 1
+        LD      BC,TEXT_CLEAR_ROWS * 40 - 1
         LD      (HL),32
         LDIR
 
@@ -43,8 +55,8 @@ Tilemap_Init:
         NEXTREG $1C,%00001000                   ; reset the tilemap clip index
         NEXTREG $1B,0                           ; x 0..319 (in 2 pixel units)
         NEXTREG $1B,159
-        NEXTREG $1B,24                          ; y 24..151
-        NEXTREG $1B,151
+        NEXTREG $1B,TEXT_CLIP_TOP
+        NEXTREG $1B,TEXT_CLIP_BOTTOM
         NEXTREG $6B,%10101001                   ; on, 40 x 32, no attributes, text mode, above the ULA
 
         LD      A,$68                           ; ULA output off (bank 5 holds code and the tilemap)
@@ -95,6 +107,7 @@ Tilemap_PutChar:
         INC     B
         JR      .line
 .got:   LD      A,B
+        IF DEBUG_TEXT
         CP      TEXT_TILE_ROWS
         RET     NC
         ADD     A,A
@@ -107,6 +120,17 @@ Tilemap_PutChar:
         ADD     HL,HL
         ADD     HL,HL
         ADD     HL,DE                           ; line * 40
+        ELSE
+        CP      13
+        RET     NC
+        LD      HL,Tilemap_Slots
+        ADD     HL,A
+        LD      A,(HL)                          ; where this line starts in the shadow
+        CP      $FF
+        RET     Z                               ; no room for it in the border
+        LD      L,A
+        LD      H,0
+        ENDIF
         LD      DE,(Font_X)
         SRL     D
         RR      E
@@ -119,6 +143,16 @@ Tilemap_PutChar:
         ADD     HL,DE
         LD      (HL),C
         RET
+
+        IF DEBUG_TEXT
+        ELSE
+; The callers' lines 0..12 (Y 24, 34 .. 144) -> row * 40 + column in the five bottom rows.
+Tilemap_Slots:
+        DEFB    18,  $FF, $FF, 58               ; height, -, -, jump place
+        DEFB    $FF, $FF, 1,   41               ; -, -, time, date
+        DEFB    $FF, 80,  120, 160              ; -, three lines of frame stats
+        DEFB    $FF
+        ENDIF
 
 Tilemap_Shadow:
         DEFS    TEXT_TILE_ROWS * 40,32
