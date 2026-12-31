@@ -44,6 +44,7 @@ Game_Keys:
         CALL    Cloud_Drift
         CALL    Fair_Light
         CALL    Foam_Animate
+        CALL    Lightning_Step
         IF DEBUG_KEYS
         LD      BC,$DFFE
         IN      A,(C)
@@ -1339,3 +1340,4 @@ Wind_Strength:  DEFB    2
 Wind_Lean:      DEFB    $7F                     ; none yet
 Wind_KeyPrev:   DEFB    0
 
+        INCLUDE "lightning.asm"
