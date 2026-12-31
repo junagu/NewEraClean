@@ -423,23 +423,21 @@ Glue_ReadSleepKeys:
         JR      Z,.done
         SET     3,D
 .done:
-        IF DEBUG_KEYS
         LD      BC,$7FFE
         IN      A,(C)
         CPL
-        BIT     2,A                             ; M  (test key: +1 day)
+        BIT     2,A                             ; M  (+1 day)
         JR      Z,.j
         SET     4,D
 .j:     LD      BC,$BFFE
         IN      A,(C)
         CPL
-        BIT     3,A                             ; J  (test key: +7 days)
+        BIT     3,A                             ; J  (+7 days)
         JR      Z,.k
         SET     5,D
-.k:     BIT     2,A                             ; K  (test key: +28 days)
+.k:     BIT     2,A                             ; K  (+28 days)
         JR      Z,.end
         SET     6,D
-        ENDIF
 .end:   LD      A,D
         RET
 
@@ -448,11 +446,9 @@ Glue_SleepTable:
         DEFW    60,4                            ; V: 1 hour, 4 per step       (15 steps)
         DEFW    240,15                          ; B: 4 hours, 15 per step     (16 steps)
         DEFW    480,30                          ; N: 8 hours, 30 per step     (16 steps)
-        IF DEBUG_KEYS
-        DEFW    1440,90                         ; M: 1 day, 90 per step       (16 steps)  test key
-        DEFW    10080,630                       ; J: 7 days, 630 per step     (16 steps)  test key
-        DEFW    40320,2520                      ; K: 28 days = one month      (16 steps)  test key
-        ENDIF
+        DEFW    1440,90                         ; M: 1 day, 90 per step       (16 steps)
+        DEFW    10080,630                       ; J: 7 days, 630 per step     (16 steps)
+        DEFW    40320,2520                      ; K: 28 days = one month      (16 steps)
 Glue_SleepLeft:         DEFW    0
 Glue_SleepStepLen:      DEFW    0
 Glue_SleepPrev:         DEFB    0
