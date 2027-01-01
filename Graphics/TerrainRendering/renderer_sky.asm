@@ -162,6 +162,7 @@ Renderer3D_Sky_NoTop:
 ; (4 pixels to an angle unit). The tile is stored by column, like Layer 2. LDIX leaves the gaps alone.
 CLOUD_TOP               EQU 42                  ; screen row at level pitch
 CLOUD_FAR_TOP           EQU 76                  ; the distant strip: rows 76..107
+CLOUD_STORM_TOP         EQU 10                  ; the storm sky: rows 10..105
 CLOUD_HIGH_TOP          EQU 10                  ; the large clouds overhead: rows 10..41
         ASSERT CLOUD_HIGH_TOP + 32 > 40, "at the largest downward pitch (40) some of the strip must stay on screen"
         ASSERT MESH_VIEW_BANKS == 4, "the tile is one view (256 columns) wide"
@@ -180,7 +181,18 @@ Cloud_Paint:
         LD      L,CLOUD_TOP
         JR      Cloud_Strip
 .over:  LD      A,(Cloud_On)
-        CP      3                               ; overcast has texture; drizzle and storm are plain
+        CP      5
+        JR      NZ,.flat
+        LD      A,PAGE_STORM_FAR
+        LD      L,CLOUD_STORM_TOP + 64
+        CALL    Cloud_Strip
+        LD      A,PAGE_STORM_MID
+        LD      L,CLOUD_STORM_TOP + 32
+        CALL    Cloud_Strip
+        LD      A,PAGE_STORM_TOP
+        LD      L,CLOUD_STORM_TOP
+        JR      Cloud_Strip
+.flat:  CP      3                               ; overcast has texture; drizzle is plain
         RET     NZ
         LD      A,PAGE_OVER
         LD      L,CLOUD_TOP

@@ -1805,7 +1805,7 @@ Development_Cos:
 ; ------------------------------------------------------------
 
         INCLUDE "engine/engine.asm"
-        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_HIGH == ENGINE_PAGE_LAST && PAGE_HIGH == PAGE_FAR + 1 && PAGE_FAR == PAGE_OVER + 1 && PAGE_OVER == PAGE_CLOUD + 1 && PAGE_CLOUD == PAGE_GAME + 1, "engine or Pi pages differ from the guard in terrain_world.asm"
+        ASSERT ENG_A_PAGE == ENGINE_PAGE_FIRST && ENG_B_PAGE + 3 == PAGE_COLD && PAGE_STORM_FAR == ENGINE_PAGE_LAST && PAGE_STORM_FAR == PAGE_STORM_MID + 1 && PAGE_STORM_MID == PAGE_STORM_TOP + 1 && PAGE_STORM_TOP == PAGE_HIGH + 1 && PAGE_HIGH == PAGE_FAR + 1 && PAGE_FAR == PAGE_OVER + 1 && PAGE_OVER == PAGE_CLOUD + 1 && PAGE_CLOUD == PAGE_GAME + 1, "engine or Pi pages differ from the guard in terrain_world.asm"
         ASSERT PI_PAGE_A == ENG_B_PAGE + 1 && PI_PAGE_B == ENG_B_PAGE + 2, "the Pi bridge pages must follow the engine pages"
 
 ; The runtime module, slot 3: our own frame interrupt (IM 2) at $7E00..$7FFF and the frame-time readout, clock keys and
@@ -1897,6 +1897,20 @@ PI_GLUE_END:
         ORG $C000
         INCBIN "Graphics/Clouds/clouds_high.bin"
         ASSERT $ == $E000, "the overhead cloud tile must be 256 x 32"
+
+; Pages 50..52 (slot 6): the storm sky, top to bottom.
+        MMU 6, PAGE_STORM_TOP
+        ORG $C000
+        INCBIN "Graphics/Clouds/clouds_storm_top.bin"
+        ASSERT $ == $E000, "a storm tile must be 256 x 32"
+        MMU 6, PAGE_STORM_MID
+        ORG $C000
+        INCBIN "Graphics/Clouds/clouds_storm_mid.bin"
+        ASSERT $ == $E000, "a storm tile must be 256 x 32"
+        MMU 6, PAGE_STORM_FAR
+        ORG $C000
+        INCBIN "Graphics/Clouds/clouds_storm_far.bin"
+        ASSERT $ == $E000, "a storm tile must be 256 x 32"
 
         SAVENEX OPEN "development.nex", Development_Start, $FFFE
         SAVENEX CORE 2, 0, 0

@@ -209,7 +209,13 @@ Cloud_Light:
         LD      HL,Cloud_On
         SUB     (HL)
         SUB     B
-        LD      HL,Cloud_Shade
+        LD      C,A
+        LD      A,(HL)
+        CP      5                               ; storm: one step lighter behind the bands
+        LD      A,C
+        JR      NZ,.shade
+        INC     A
+.shade: LD      HL,Cloud_Shade
         CP      (HL)
         RET     Z
         LD      (HL),A
@@ -470,8 +476,11 @@ Fair_Light:
         LD      A,(Cloud_On)
         OR      A
         JR      Z,.fair
+        CP      5
         LD      A,(Cloud_Shade)
-        CALL    Cloud_Colour
+        JR      NZ,.full
+        DEC     A
+.full:  CALL    Cloud_Colour
         JR      .have
 .fair:  CALL    Sun_Darkness
         LD      A,B

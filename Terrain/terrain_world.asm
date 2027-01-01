@@ -91,7 +91,10 @@ PAGE_CLOUD              EQU 46                   ; the fair weather cloud tile
 PAGE_OVER               EQU 47                   ; the overcast texture tile
 PAGE_FAR                EQU 48                   ; the distant cloud tile
 PAGE_HIGH               EQU 49                   ; the overhead cloud tile
-ENGINE_PAGE_LAST        EQU PAGE_HIGH            ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
+PAGE_STORM_TOP          EQU 50                   ; the storm sky, three tiles
+PAGE_STORM_MID          EQU 51
+PAGE_STORM_FAR          EQU 52
+ENGINE_PAGE_LAST        EQU PAGE_STORM_FAR         ; 40, 41: engine data; 42, 43: the Pi bridge pages (pi_page.asm)
         ASSERT ENGINE_PAGE_LAST >= ENGINE_PAGE_FIRST, "engine page range"
 
 ; Backdrop window (see Terrain_BackdropUpdate): the camera stays at least MARGIN posts
