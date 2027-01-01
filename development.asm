@@ -212,7 +212,9 @@ Development_Idle:
         IF PI_BRIDGE && DEBUG_KEYS && PI_COMPARE
         CALL    Pi_KeyStep                      ; key D: compare with the Pi
         ENDIF
+        IF DEBUG_KEYS
         CALL    Stats_KeyStep                   ; keys Y W E S: clock pause, speed, maxima reset
+        ENDIF
         CALL    Game_Idle                       ; key I: rain
         LD      A,(Renderer3D_Camera_X)
         LD      B,A
@@ -719,6 +721,383 @@ Snow_Shades:    ; RRRGGGBB, blue: from moonless night to full day
 Snow_Want:      DEFB    $FF             ; first snowy ramp, set by system/game.asm ($FF = none)
 Snow_From:      DEFB    $FF             ; the one the colours on screen were made with
 Snow_Index:     DEFB    0
+
+; ------------------------------------------------------------
+; Standing stone. Stone_Prepare (pass 1, sampling open) projects it,
+; Stone_SaveClip notes what nearer land covers, Stone_Draw paints it.
+; ------------------------------------------------------------
+STONE_X         EQU     6948            ; Lancaster Castle, 50 m samples (SD 474 620)
+STONE_Y         EQU     9240
+STONE_TALL      EQU     50              ; decimetres
+STONE_NEAR      EQU     16              ; Q6 samples (12.5 m)
+STONE_RANGE     EQU     6400            ; Q6 samples (5 km)
+STONE_COLOUR    EQU     MESH_COLOUR
+
+Stone_Prepare:
+        XOR     A
+        LD      (Stone_Row),A
+        LD      A,(Renderer3D_Camera_X)
+        LD      B,A
+        LD      A,(Renderer3D_Camera_Y)
+        LD      C,A
+        CALL    Terrain_GetWorldXY      ; HL = world X, DE = world Y
+        PUSH    DE
+        EX      DE,HL
+        LD      HL,STONE_X
+        OR      A
+        SBC     HL,DE
+        LD      (Stone_DX),HL
+        POP     DE
+        LD      HL,STONE_Y
+        OR      A
+        SBC     HL,DE
+        LD      (Stone_DY),HL
+
+        ; Inside the loaded 200-sample square?
+        LD      HL,(Stone_DX)
+        LD      A,(Renderer3D_Camera_X)
+        ADD     HL,A
+        LD      A,H
+        OR      A
+        RET     NZ
+        LD      A,L
+        CP      199
+        RET     NC
+        LD      (Stone_LX),A
+        LD      HL,(Stone_DY)
+        LD      A,(Renderer3D_Camera_Y)
+        ADD     HL,A
+        LD      A,H
+        OR      A
+        RET     NZ
+        LD      A,L
+        CP      199
+        RET     NC
+        LD      (Stone_LY),A
+
+        ; Offsets from the camera in Q6.
+        LD      HL,(Stone_DX)
+        LD      A,(Renderer3D_Camera_XFrac)
+        CALL    Stone_ToQ6
+        LD      (Stone_DX),HL
+        LD      HL,(Stone_DY)
+        LD      A,(Renderer3D_Camera_YFrac)
+        CALL    Stone_ToQ6
+        LD      (Stone_DY),HL
+
+        ; forward = dx sin + dy cos
+        LD      HL,(Stone_DX)
+        LD      A,(Renderer3D_Mesh_Sin)
+        CALL    Stone_Mul
+        PUSH    HL
+        LD      HL,(Stone_DY)
+        LD      A,(Renderer3D_Mesh_Cos)
+        CALL    Stone_Mul
+        POP     DE
+        ADD     HL,DE
+        BIT     7,H
+        RET     NZ                      ; behind
+        LD      (Stone_Fwd),HL
+        LD      DE,STONE_NEAR
+        OR      A
+        SBC     HL,DE
+        RET     C
+        LD      HL,(Stone_Fwd)
+        LD      DE,STONE_RANGE + 1
+        OR      A
+        SBC     HL,DE
+        RET     NC
+
+        ; lateral = dx cos - dy sin (positive = right)
+        LD      HL,(Stone_DX)
+        LD      A,(Renderer3D_Mesh_Cos)
+        CALL    Stone_Mul
+        PUSH    HL
+        LD      HL,(Stone_DY)
+        LD      A,(Renderer3D_Mesh_Sin)
+        CALL    Stone_Mul
+        EX      DE,HL
+        POP     HL
+        OR      A
+        SBC     HL,DE
+        LD      A,H
+        LD      (Stone_Side),A          ; bit 7 = left
+        BIT     7,H
+        CALL    NZ,Stone_Negate
+        PUSH    HL
+        LD      HL,(Stone_Fwd)
+        LD      D,H
+        LD      E,L
+        DUP     3
+        SRL     H
+        RR      L
+        EDUP
+        ADD     HL,DE                   ; fwd * 9/8
+        EX      DE,HL
+        POP     HL
+        PUSH    HL
+        OR      A
+        SBC     HL,DE
+        POP     HL
+        RET     NC                      ; off the side of the view
+
+        ; A = |lateral| * 128 / forward
+        LD      DE,(Stone_Fwd)
+        XOR     A
+        SBC     HL,DE
+        JR      C,.under
+        INC     A
+        JR      .bits
+.under: ADD     HL,DE
+.bits:  LD      B,7
+.div:   ADD     HL,HL
+        ADD     A,A
+        OR      A
+        SBC     HL,DE
+        JR      NC,.one
+        ADD     HL,DE
+        JR      .next
+.one:   INC     A
+.next:  DJNZ    .div
+        LD      E,A
+        LD      D,0
+        LD      HL,128
+        LD      A,(Stone_Side)
+        RLA
+        JR      C,.left
+        ADD     HL,DE
+        JR      .xdone
+.left:  OR      A
+        SBC     HL,DE
+.xdone: LD      (Stone_Left),HL         ; centre for now
+
+        ; The first terrain row beyond the stone (as a RowCount value).
+        LD      HL,Renderer3D_Mesh_Depths
+        LD      B,MESH_ROWS_ALL
+.row:   LD      E,(HL)
+        INC     HL
+        LD      D,(HL)
+        INC     HL
+        LD      A,B
+        CP      MESH_BD_ROWS + 1
+        JR      NC,.fine
+        EX      DE,HL                   ; backdrop depths are in posts: * 16
+        DUP     4
+        ADD     HL,HL
+        EDUP
+        EX      DE,HL
+.fine:  PUSH    HL
+        LD      HL,(Stone_Fwd)
+        OR      A
+        SBC     HL,DE
+        POP     HL
+        JR      C,.found
+        DJNZ    .row
+        RET
+.found: LD      A,B
+        LD      (Stone_Found),A
+
+        LD      A,(Stone_LX)
+        LD      B,A
+        LD      A,(Stone_LY)
+        LD      C,A
+        LD      DE,0
+        CALL    Terrain_GetHeightInterp
+        OR      A
+        RET     NZ
+        PUSH    HL                      ; ground height
+        CALL    Stone_Project
+        LD      (Stone_Base),A
+        POP     HL
+        LD      DE,STONE_TALL
+        ADD     HL,DE
+        CALL    Stone_Project
+        LD      (Stone_Top),A
+
+        ; At least 3 pixels tall; width = height / 4 + 1, at most 8.
+        LD      E,A
+        LD      A,(Stone_Base)
+        SUB     E
+        JR      C,.small
+        CP      3
+        JR      NC,.tall
+.small: LD      A,(Stone_Base)
+        SUB     3
+        JR      NC,.settop
+        XOR     A
+.settop:
+        LD      (Stone_Top),A
+        LD      A,3
+.tall:  SRL     A
+        SRL     A
+        INC     A
+        CP      9
+        JR      C,.width
+        LD      A,8
+.width: LD      (Stone_Width),A
+        SRL     A
+        LD      E,A
+        LD      D,0
+        LD      HL,(Stone_Left)
+        OR      A
+        SBC     HL,DE
+        LD      (Stone_Left),HL
+        LD      A,(Stone_Found)
+        LD      (Stone_Row),A           ; the stone is on
+        RET
+
+; HL = height (dm). Out: A = screen Y at the stone's distance (at least 12.5 m / 2 samples).
+Stone_Project:
+        PUSH    HL
+        LD      HL,(Stone_Fwd)
+        LD      DE,32
+        OR      A
+        SBC     HL,DE
+        ADD     HL,DE
+        JR      NC,.far
+        EX      DE,HL
+.far:   EX      DE,HL
+        POP     HL
+        CALL    Renderer3D_CalculateScreenY
+        LD      A,C
+        RET
+
+; HL = whole samples, A = camera fraction (1/256). Out: HL = Q6 offset.
+Stone_ToQ6:
+        DUP     6
+        ADD     HL,HL
+        EDUP
+        SRL     A
+        SRL     A
+        LD      E,A
+        LD      D,0
+        OR      A
+        SBC     HL,DE
+        RET
+
+; HL = signed (up to +/-6500), A = signed Q6. Out: HL = HL * A / 64.
+Stone_Mul:
+        LD      C,A
+        XOR     H
+        LD      B,A                     ; bit 7 = sign of the result
+        BIT     7,H
+        CALL    NZ,Stone_Negate
+        LD      A,C
+        OR      A
+        JP      P,.plus
+        NEG
+.plus:  LD      C,A
+        LD      D,H
+        LD      E,C
+        MUL     DE
+        EX      DE,HL                   ; HL = high * A, E = low byte
+        LD      D,C
+        MUL     DE
+        ADD     HL,HL
+        ADD     HL,HL
+        LD      A,E
+        RLCA
+        RLCA
+        AND     3
+        LD      E,A
+        LD      A,D
+        ADD     A,A
+        ADD     A,A
+        OR      E
+        LD      E,A
+        LD      D,0
+        ADD     HL,DE                   ; + (low * A) / 64
+        BIT     7,B
+        RET     Z
+Stone_Negate:                           ; HL = -HL. Clobbers A.
+        XOR     A
+        SUB     L
+        LD      L,A
+        SBC     A,A
+        SUB     H
+        LD      H,A
+        RET
+
+Stone_SaveClip:                         ; before each terrain row
+        LD      A,(Stone_Row)
+        LD      HL,Renderer3D_Mesh_RowCount
+        CP      (HL)
+        RET     NZ
+        LD      HL,Stone_CopyColumn
+        JR      Stone_Each
+
+Stone_Draw:                             ; after the bank's rows and haze
+        LD      A,(Stone_Row)
+        OR      A
+        RET     Z
+        LD      HL,Stone_DrawColumn
+
+; Calls HL for each stone column in this bank: A = column, DE = its clip byte.
+Stone_Each:
+        LD      (.call + 1),HL
+        LD      A,(Stone_Width)
+        LD      B,A
+        LD      HL,(Stone_Left)
+        LD      DE,Stone_Clip
+.loop:  LD      A,H
+        OR      A
+        JR      NZ,.skip
+        LD      A,(Renderer3D_Mesh_Bank)
+        RRCA
+        RRCA
+        XOR     L
+        AND     $C0
+        JR      NZ,.skip
+        PUSH    BC
+        PUSH    DE
+        PUSH    HL
+        LD      A,L
+        AND     63
+.call:  CALL    0
+        POP     HL
+        POP     DE
+        POP     BC
+.skip:  INC     HL
+        INC     DE
+        DJNZ    .loop
+        RET
+
+Stone_CopyColumn:
+        LD      HL,Renderer3D_Mesh_Top
+        ADD     HL,A
+        LD      A,(HL)                  ; last row not yet covered
+        LD      (DE),A
+        RET
+
+Stone_DrawColumn:
+        LD      B,A
+        LD      A,(DE)
+        LD      HL,Stone_Base
+        CP      (HL)
+        JR      C,.low
+        LD      A,(HL)
+.low:   LD      HL,Stone_Top
+        SUB     (HL)
+        RET     C                       ; all hidden
+        INC     A
+        LD      E,A                     ; rows
+        LD      C,(HL)                  ; first row
+        LD      D,STONE_COLOUR
+        JP      Renderer3D_Mesh_Fill
+
+Stone_Row:      DEFB    0               ; 0 = not drawn this frame
+Stone_Found:    DEFB    0
+Stone_LX:       DEFB    0
+Stone_LY:       DEFB    0
+Stone_Side:     DEFB    0
+Stone_Base:     DEFB    0
+Stone_Top:      DEFB    0
+Stone_Width:    DEFB    0
+Stone_DX:       DEFW    0
+Stone_DY:       DEFW    0
+Stone_Fwd:      DEFW    0
+Stone_Left:     DEFW    0
+Stone_Clip:     DEFS    8
 
 ; Sea spume, in place of Renderer3D_Mesh_Segment (B = column in the bank): a broken pale line
 ; where one row's sea meets the next row's low ground, in front of it or behind it. It lives
