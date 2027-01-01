@@ -38,6 +38,7 @@ Game_Keys:
         CALL    Cloud_Key                       ; ENTER
         ENDIF
         CALL    Weather_Step
+        CALL    Dusk_Step
         CALL    Snow_Step
         CALL    Weather_Report
         CALL    Cloud_Light
@@ -664,6 +665,108 @@ Weather_Level:
         RET     Z
         LD      A,D
         JP      Cloud_SetLevel
+
+; ------------------------------------------------------------
+; Dusk colours: warm or cold, picked once each afternoon as the Sun gets low.
+; Cold is likelier under cloud, and likelier again near the sea.
+; ------------------------------------------------------------
+DUSK_COLD_TEST          EQU     0               ; 1 = every dusk is cold, for testing
+
+Dusk_Step:
+        LD      HL,(Glue_SolarMin)
+        LD      DE,720
+        OR      A
+        SBC     HL,DE
+        JR      NC,.pm
+        XOR     A
+        LD      (Dusk_Picked),A                 ; morning: pick again this afternoon
+        RET
+.pm:    LD      A,(Dusk_Picked)
+        OR      A
+        RET     NZ
+        LD      HL,(Glue_SunAlt)
+        BIT     7,H
+        JR      NZ,.pick
+        LD      DE,LIGHT_DAY_ALT
+        OR      A
+        SBC     HL,DE
+        RET     NC                              ; the Sun is still high
+.pick:  LD      A,1
+        LD      (Dusk_Picked),A
+        LD      C,154                           ; chance in 256: cloud 60%
+        LD      A,(Cloud_On)
+        CP      3
+        JR      NC,.sea
+        LD      C,51                            ; clear 20%
+        LD      A,(Cloud_Fair)
+        OR      A
+        JR      Z,.sea
+        LD      C,90                            ; fair 35%
+.sea:   PUSH    BC
+        CALL    Dusk_NearSea
+        POP     BC
+        JR      NC,.roll
+        LD      A,C
+        ADD     A,77                            ; near the sea: 30% more
+        LD      C,A
+.roll:  LD      HL,(Dusk_Seed)
+        LD      A,(Irq_Frames)
+        XOR     L
+        LD      L,A
+        SET     0,L
+        CALL    Weather_Random
+        CALL    Weather_Random
+        CALL    Weather_Random
+        LD      (Dusk_Seed),HL
+        LD      A,H
+        CP      C
+        LD      A,4                             ; table 4 = cold (the flags are kept)
+        JR      C,.set
+        LD      A,LIGHTING_PHASE_DUSK
+.set:
+        IF DUSK_COLD_TEST
+        LD      A,4
+        ENDIF
+        LD      HL,Dusk_Table
+        CP      (HL)
+        RET     Z
+        LD      (HL),A
+        LD      A,$FF
+        LD      (Glue_LightKey),A               ; blend again at the next game minute
+        RET
+
+; Out: carry set if there is sea about 2.4 km away (8 directions).
+Dusk_NearSea:
+        LD      HL,Dusk_Ring
+        LD      B,8
+.next:  PUSH    BC
+        PUSH    HL
+        LD      A,(Renderer3D_Camera_X)
+        ADD     A,(HL)
+        LD      B,A
+        INC     HL
+        LD      A,(Renderer3D_Camera_Y)
+        ADD     A,(HL)
+        LD      C,A
+        CALL    Terrain_GetWord                 ; HL = sample, A = 0 if it is loaded
+        OR      A
+        LD      A,H
+        POP     HL
+        POP     BC
+        JR      NZ,.no
+        CP      $C0                             ; water class 3 = sea
+        JR      C,.no
+        SCF
+        RET
+.no:    INC     HL
+        INC     HL
+        DJNZ    .next
+        OR      A
+        RET
+
+Dusk_Ring:      DEFB    48,0, 34,34, 0,48, -34,34, -48,0, -34,-34, 0,-48, 34,-34
+Dusk_Picked:    DEFB    0
+Dusk_Seed:      DEFW    $1D0F
 
 ; 16-bit xorshift. In and out: HL (never 0). Clobbers AF.
 Weather_Random:

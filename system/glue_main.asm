@@ -605,7 +605,10 @@ Glue_TwilightPhase:
 
 ; A = phase id -> HL = Lighting_PhaseTable + 4 * A (sky colours, then terrain colours).  Clobbers A.
 Glue_PhaseEntry:
-        ADD     A,A
+        CP      LIGHTING_PHASE_DUSK
+        JR      NZ,.table
+        LD      A,(Dusk_Table)                  ; warm or cold (system/game.asm)
+.table: ADD     A,A
         ADD     A,A
         LD      HL,Lighting_PhaseTable
         ADD     A,L
@@ -613,6 +616,8 @@ Glue_PhaseEntry:
         RET     NC
         INC     H
         RET
+
+Dusk_Table:             DEFB    LIGHTING_PHASE_DUSK
 
 ; HL = HL / DE (16-bit).  Clobbers AF, HL; keeps DE.
 Glue_Div:

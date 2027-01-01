@@ -213,3 +213,4 @@ Lighting_PhaseTable:
         DW      Palette_Sky_Day,   Palette_Terrain_Day
         DW      Palette_Sky_Dusk,  Palette_Terrain_Dusk
         DW      Palette_Sky_Night, Palette_Terrain_Night
+        DW      Palette_Sky_DuskCold, Palette_Terrain_DuskCold     ; 4: used in place of Dusk
