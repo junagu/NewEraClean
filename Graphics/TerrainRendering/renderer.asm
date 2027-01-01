@@ -1479,6 +1479,7 @@ Renderer3D_Mesh_ShadeStore:
         JP      NZ,Renderer3D_Mesh_SampleRow
 
 Renderer3D_Mesh_Pass1Done:
+        CALL    Stone_Prepare
         CALL    Stats_FramePass1                ; frame-time readout (stats.asm): keeps every register
         CALL    Terrain_EndSampling
 
@@ -1528,6 +1529,7 @@ Renderer3D_Mesh_BankLoop:
 
 Renderer3D_Mesh_RenderRow:
 
+        CALL    Stone_SaveClip
         LD      HL,(Renderer3D_Mesh_NextRow)
         CALL    Renderer3D_Mesh_DrawRow
 
@@ -1574,6 +1576,7 @@ Renderer3D_Mesh_Haze_Next:
         CP      64
         JR      NZ,Renderer3D_Mesh_Haze_Column
 
+        CALL    Stone_Draw
         LD      A,(Renderer3D_Mesh_Bank)
         INC     A
         LD      (Renderer3D_Mesh_Bank),A
