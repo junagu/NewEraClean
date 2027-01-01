@@ -729,9 +729,9 @@ Snow_Index:     DEFB    0
 STONE_X         EQU     6948            ; Lancaster Castle, 50 m samples (SD 474 620)
 STONE_Y         EQU     9240
 STONE_TALL      EQU     50              ; decimetres
-STONE_NEAR      EQU     16              ; Q6 samples (12.5 m)
+STONE_NEAR      EQU     4               ; Q6 samples (3 m)
 STONE_RANGE     EQU     6400            ; Q6 samples (5 km)
-STONE_COLOUR    EQU     MESH_COLOUR
+STONE_COLOUR    EQU     $43             ; own entry, colours in palette_data.asm
 
 Stone_Prepare:
         XOR     A
@@ -914,7 +914,7 @@ Stone_Prepare:
         CALL    Stone_Project
         LD      (Stone_Top),A
 
-        ; At least 3 pixels tall; width = height / 4 + 1, at most 8.
+        ; At least 3 pixels tall; width = height / 4 + 1, at most 32.
         LD      E,A
         LD      A,(Stone_Base)
         SUB     E
@@ -931,9 +931,9 @@ Stone_Prepare:
 .tall:  SRL     A
         SRL     A
         INC     A
-        CP      9
+        CP      33
         JR      C,.width
-        LD      A,8
+        LD      A,32
 .width: LD      (Stone_Width),A
         SRL     A
         LD      E,A
@@ -946,11 +946,11 @@ Stone_Prepare:
         LD      (Stone_Row),A           ; the stone is on
         RET
 
-; HL = height (dm). Out: A = screen Y at the stone's distance (at least 12.5 m / 2 samples).
+; HL = height (dm). Out: A = screen Y at the stone's distance (at least 6 m).
 Stone_Project:
         PUSH    HL
         LD      HL,(Stone_Fwd)
-        LD      DE,32
+        LD      DE,8
         OR      A
         SBC     HL,DE
         ADD     HL,DE
@@ -1097,7 +1097,7 @@ Stone_DX:       DEFW    0
 Stone_DY:       DEFW    0
 Stone_Fwd:      DEFW    0
 Stone_Left:     DEFW    0
-Stone_Clip:     DEFS    8
+Stone_Clip:     DEFS    32
 
 ; Sea spume, in place of Renderer3D_Mesh_Segment (B = column in the bank): a broken pale line
 ; where one row's sea meets the next row's low ground, in front of it or behind it. It lives

@@ -167,7 +167,7 @@ Palette_Terrain_Day:
         DEFB $0A,$01 ;  64: RGB 0,2,5  (sea)
         DEFB $2F,$00 ;  65: RGB 1,3,6  (lake)
         DEFB $53,$01 ;  66: RGB 2,4,7  (river)
-        DEFB $B5,$01 ;  67: RGB 5,5,3  (shore)
+        DEFB $2A,$00 ;  67: RGB 1,2,4  (shore)
         DEFB $2C,$01 ;  68: RGB 1,3,1
         DEFB $30,$01 ;  69: RGB 1,4,1
         DEFB $30,$01 ;  70: RGB 1,4,1
@@ -400,7 +400,7 @@ Palette_Terrain_Dawn:
         DEFB $26,$00 ;  64: RGB 1,1,4  (sea)
         DEFB $4A,$01 ;  65: RGB 2,2,5  (lake)
         DEFB $6F,$00 ;  66: RGB 3,3,6  (river)
-        DEFB $91,$00 ;  67: RGB 4,4,2  (shore)
+        DEFB $29,$01 ;  67: RGB 1,2,3  (shore)
         DEFB $28,$01 ;  68: RGB 1,2,1
         DEFB $2C,$01 ;  69: RGB 1,3,1
         DEFB $2C,$01 ;  70: RGB 1,3,1
@@ -633,7 +633,7 @@ Palette_Terrain_Dusk:
         DEFB $21,$01 ;  64: RGB 1,0,3  (sea)
         DEFB $46,$00 ;  65: RGB 2,1,4  (lake)
         DEFB $6A,$01 ;  66: RGB 3,2,5  (river)
-        DEFB $8C,$01 ;  67: RGB 4,3,1  (shore)
+        DEFB $25,$01 ;  67: RGB 1,1,3  (shore)
         DEFB $28,$00 ;  68: RGB 1,2,0
         DEFB $28,$00 ;  69: RGB 1,2,0
         DEFB $28,$00 ;  70: RGB 1,2,0
@@ -866,7 +866,7 @@ Palette_Terrain_Night:
         DEFB $00,$01 ;  64: RGB 0,0,1  (sea)
         DEFB $01,$00 ;  65: RGB 0,0,2  (lake)
         DEFB $05,$01 ;  66: RGB 0,1,3  (river)
-        DEFB $24,$01 ;  67: RGB 1,1,1  (shore)
+        DEFB $00,$01 ;  67: RGB 0,0,1  (shore)
         DEFB $04,$00 ;  68: RGB 0,1,0
         DEFB $04,$00 ;  69: RGB 0,1,0
         DEFB $04,$00 ;  70: RGB 0,1,0
