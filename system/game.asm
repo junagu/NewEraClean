@@ -1396,6 +1396,26 @@ Wind_Key8:
 SOUND_STEP              EQU     6               ; video frames between steps
 
 Wind_Sound:
+        LD      BC,$7FFE                        ; SYMBOL SHIFT: sound on / off, once per press
+        IN      A,(C)
+        CPL
+        AND     %00000010
+        LD      HL,Sound_KeyPrev
+        CP      (HL)
+        JR      Z,.held
+        LD      (HL),A
+        OR      A
+        JR      Z,.held
+        LD      HL,Sound_On
+        LD      A,(HL)
+        XOR     1
+        LD      (HL),A
+        JR      NZ,.held
+        LD      DE,$0800                        ; just switched off: volume 0
+        CALL    AY_Put
+.held:  LD      A,(Sound_On)
+        OR      A
+        RET     Z
         LD      A,(Irq_Frames)
         LD      B,A
         LD      HL,Sound_Last
@@ -1461,6 +1481,8 @@ Sound_Hold:     DEFB    1
 Sound_Target:   DEFB    0
 Sound_Gust:     DEFB    0
 Sound_Seed:     DEFW    $2B67
+Sound_On:       DEFB    0               ; off at the start
+Sound_KeyPrev:  DEFB    0
 
 ; The lean seen on screen is the crosswind: it changes with the wind and with the heading.
 Wind_Apply:
