@@ -33,6 +33,7 @@ Game_Keys:
         CALL    Wind_Keys                       ; keys 8 9
         ENDIF
         CALL    Wind_Apply
+        CALL    Wind_Sound
         CALL    Rain_Light
         IF DEBUG_KEYS
         CALL    Cloud_Key                       ; ENTER
@@ -1388,6 +1389,78 @@ Wind_Key8:
         INC     (HL)
         RES     2,(HL)                          ; 0..3
         RET
+
+; ------------------------------------------------------------
+; Wind sound: AY noise on channel A. Strength sets loudness and pitch; slow random gusts on top.
+; ------------------------------------------------------------
+SOUND_STEP              EQU     6               ; video frames between steps
+
+Wind_Sound:
+        LD      A,(Irq_Frames)
+        LD      B,A
+        LD      HL,Sound_Last
+        SUB     (HL)
+        CP      SOUND_STEP
+        RET     C
+        LD      (HL),B
+        LD      HL,Sound_Hold
+        DEC     (HL)
+        JR      NZ,.ease
+        LD      HL,(Sound_Seed)                 ; a new gust: how strong, and for how long
+        CALL    Weather_Random
+        LD      (Sound_Seed),HL
+        LD      A,H
+        AND     15
+        ADD     A,4
+        LD      (Sound_Hold),A
+        LD      A,L
+        AND     3
+        LD      (Sound_Target),A
+.ease:  LD      HL,Sound_Gust                   ; one step towards the target
+        LD      A,(Sound_Target)
+        CP      (HL)
+        JR      Z,.play
+        JR      C,.down
+        INC     (HL)
+        INC     (HL)
+.down:  DEC     (HL)
+.play:  LD      E,(HL)                          ; E = gust 0..3
+        LD      A,(Wind_Strength)
+        ADD     A,A
+        LD      HL,Sound_Levels
+        ADD     HL,A
+        LD      D,(HL)                          ; D = base volume
+        INC     HL
+        LD      A,(HL)
+        SUB     E
+        LD      L,A                             ; L = noise period: higher pitch in a gust
+        LD      A,D
+        OR      A
+        JR      Z,.volume                       ; calm: silent
+        ADD     A,E
+.volume:
+        LD      H,A                             ; H = volume
+        LD      D,6
+        LD      E,L
+        CALL    AY_Put
+        LD      DE,$0737                        ; mixer: noise on A only, no tones
+        CALL    AY_Put
+        LD      D,8
+        LD      E,H
+; In: D = AY register, E = value. Clobbers BC.
+AY_Put:
+        LD      BC,$FFFD
+        OUT     (C),D
+        LD      B,$BF
+        OUT     (C),E
+        RET
+
+Sound_Levels:   DEFB    0,31, 6,28, 9,23, 11,18 ; strength 0..3: volume, noise period
+Sound_Last:     DEFB    0
+Sound_Hold:     DEFB    1
+Sound_Target:   DEFB    0
+Sound_Gust:     DEFB    0
+Sound_Seed:     DEFW    $2B67
 
 ; The lean seen on screen is the crosswind: it changes with the wind and with the heading.
 Wind_Apply:
